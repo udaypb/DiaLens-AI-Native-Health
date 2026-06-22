@@ -12,13 +12,13 @@ DiaLens takes the opposite approach:
 
 > The user should not manage the app. The AI should manage the user's health data.
 
-DiaLens allows users to open the app effortlessly, input health information in any format, speak naturally in any language or mixed language, receive simple explanations, see visual trends, simulate lifestyle scenarios, and compare themselves against public and eventually community-based benchmarks.
+DiaLens allows users to open the app effortlessly, upload messy diabetes health data, receive simple explanations, see a clean timeline, and generate doctor-ready summaries. Over time, it can expand into natural speech, mixed-language interaction, lifestyle simulations, caregiver summaries, and public or community-based benchmarks.
 
 The MVP begins with diabetes, but the long-term vision is larger: an AI-native personal health operating system that serves as a lifelong health memory, interpreter, analyst, and bridge between patients, caregivers, and doctors.
 
 ## One-Line Vision
 
-DiaLens makes diabetes management effortless by turning messy health data into organized memory, simple insights, personal trends, lifestyle simulations, and community comparisons through an AI-native experience.
+DiaLens makes diabetes management effortless by turning messy diabetes health data into organized memory, simple insights, personal timelines, and doctor-ready summaries through an AI-native experience.
 
 ## Core Product Thesis
 
@@ -60,7 +60,25 @@ The key difference is that the user does not adapt to software. The software ada
 
 ## Target Users
 
-### Primary User
+### Launch ICP
+
+The launch ICP is narrower than the long-term market:
+
+Motivated Type 2 diabetes patients who already have lab reports, glucose readings, or medication context and feel unprepared before doctor visits.
+
+They likely:
+
+- Have recent lab reports or glucose readings.
+- Know their health data is scattered.
+- Want to understand what changed since the last visit.
+- Want a simple summary they can bring to a doctor.
+- Are willing to upload a report if the value is immediate.
+
+Their main need:
+
+> Turn my diabetes data into something I can understand and discuss with my doctor.
+
+### Long-Term Primary User
 
 Type 2 diabetes patients, especially adults aged 40-75.
 
@@ -88,7 +106,82 @@ Long term, doctors should interact primarily with structured user health data, w
 
 ## Frictions To Remove
 
-### 1. Difficult Login
+For the v1 launch, DiaLens should focus on the highest-intent friction: patients have reports and readings but cannot turn them into a clear story before a doctor visit. Other frictions remain strategically important, but they should not all ship in the first product cut.
+
+### 1. Doctor Visit Confusion
+
+Doctor visits should start with context, not confusion.
+
+V1 should generate:
+
+- A dated timeline.
+- Recent biomarker changes.
+- Extracted lab values with source references.
+- User-entered glucose readings or notes.
+- Plain-language "what changed" summary.
+- Questions to discuss with a doctor.
+
+Product principle: the first proof point is a doctor-ready summary, not a full chronic-care operating system.
+
+### 2. Knowing Where To Put Health Data
+
+Users should have one main action: Add Health Data.
+
+V1 inputs:
+
+- PDF lab report.
+- Image lab report.
+- Glucometer photo.
+- Typed glucose value.
+- Short text note.
+
+AI automatically identifies what the document is, what values it contains, which date it belongs to, and what should be confirmed by the user.
+
+Product principle: users should input health information, not organize databases.
+
+### 3. Complex Medical Terminology
+
+AI translates clinical data into simple human language.
+
+Instead of:
+
+> HbA1c increased from 6.4 to 7.1.
+
+The app says:
+
+> Your average blood sugar has gradually increased over the last three months.
+
+Product principle: the user should never need medical vocabulary to understand their own health.
+
+### 4. Manual Data Entry
+
+Conversation and lightweight notes become data entry.
+
+The user can upload a report, photograph a glucose reading, type a value, or add a short note. AI converts the input into structured events with dates, values, context, source, and uncertainty.
+
+Example:
+
+> Today fasting sugar was 145.
+
+AI stores:
+
+- Fasting glucose: 145.
+- Date: today.
+- Source: user-entered text.
+- Confirmation status: pending or confirmed.
+
+### Deferred Frictions
+
+The following frictions are real but should be deferred until the upload-to-summary loop proves value:
+
+- Invisible login and biometric onboarding.
+- Mixed-language voice-first input.
+- Lifestyle simulation.
+- Public and community benchmarks.
+- Caregiver mode.
+- Doctor-facing dashboard.
+
+### Long-Term Friction: Difficult Login
 
 Login should feel invisible.
 
@@ -107,7 +200,7 @@ Future options:
 
 Product principle: the best login is the login the user does not consciously experience.
 
-### 2. Knowing Where To Put Health Data
+### Long-Term Friction: Flexible Health Data Organization
 
 Users should have one main action: Add Health Data.
 
@@ -127,7 +220,7 @@ AI automatically identifies what the document is, what values it contains, which
 
 Product principle: users should input health information, not organize databases.
 
-### 3. Manual Data Entry
+### Long-Term Friction: Rich Multimodal Entry
 
 Conversation becomes data entry.
 
@@ -144,7 +237,7 @@ AI stores:
 - Date: today.
 - Lifestyle context: poor sleep.
 
-### 4. Language Barriers
+### Long-Term Friction: Language Barriers
 
 The AI should understand intent, not just language.
 
@@ -158,21 +251,7 @@ AI understands that the user ate sweets last night, morning glucose was high, th
 
 Product principle: users should talk to the app the same way they talk to family.
 
-### 5. Complex Medical Terminology
-
-AI translates clinical data into simple human language.
-
-Instead of:
-
-> HbA1c increased from 6.4 to 7.1.
-
-The app says:
-
-> Your average blood sugar has gradually increased over the last three months.
-
-Product principle: the user should never need medical vocabulary to understand their own health.
-
-### 6. Hard-To-Understand Charts
+### Long-Term Friction: Hard-To-Understand Charts
 
 The UI should use progressive complexity.
 
@@ -200,7 +279,7 @@ Advanced mode:
 
 Product principle: a first-time technology user should understand the home screen in under 10 seconds.
 
-### 7. No Lifestyle Context
+### Long-Term Friction: No Lifestyle Context
 
 Diabetes is not just a biomarker problem. It is a lifestyle pattern problem.
 
@@ -217,7 +296,7 @@ DiaLens should collect lifestyle signals naturally:
 - Illness.
 - Mood.
 
-### 8. No Understanding Of Trends
+### Long-Term Friction: No Understanding Of Trends
 
 Users should not just see numbers. They should see the story behind the numbers.
 
@@ -237,7 +316,7 @@ Example insights:
 - Late dinners appear to be associated with next-morning glucose spikes.
 - Your glucose variability improved during weeks when you walked at least 4 days.
 
-### 9. No Way To Simulate Lifestyle Impact
+### Long-Term Friction: No Way To Simulate Lifestyle Impact
 
 Users should be able to preview likely lifestyle impact before making changes.
 
@@ -251,11 +330,11 @@ They can ask:
 
 Simulation must avoid certainty and clearly frame outputs as estimates, not medical advice.
 
-### 10. Feeling Alone Without Benchmarks
+### Long-Term Friction: Feeling Alone Without Benchmarks
 
 The user should not feel alone. They should understand how their journey compares to people like them.
 
-MVP benchmarks should use public knowledge:
+Initial benchmark expansion should use public knowledge:
 
 - Public health datasets.
 - Published diabetes studies.
@@ -264,7 +343,7 @@ MVP benchmarks should use public knowledge:
 
 Future benchmarks can use anonymized user-pool comparisons by age group, gender, region, lifestyle cluster, disease stage, and biomarker profile.
 
-### 11. Caregiver Burden
+### Long-Term Friction: Caregiver Burden
 
 Caregivers should get clarity without making the user feel monitored.
 
@@ -278,21 +357,6 @@ Caregiver mode can include:
 - Simple risk flags.
 
 Caregiver access should be read-only by default. The patient remains in control.
-
-### 12. Doctor Visit Preparation
-
-Doctor visits should start with context, not confusion.
-
-The app should generate:
-
-- Health timeline.
-- Recent biomarker changes.
-- Medication history.
-- Lifestyle correlations.
-- Key user questions.
-- Uploaded reports.
-- Abnormal patterns.
-- Caregiver notes if allowed.
 
 ## Interaction Model
 
@@ -308,15 +372,15 @@ The AI should understand who the data is about, what happened, when it happened,
 
 ### Phase 1: MVP
 
-Goal: prove zero-friction health data ingestion and simple AI interpretation.
+Goal: prove patient-led upload-to-summary.
 
-Includes biometric login, multimodal upload, AI extraction, health timeline, beginner visualizations, public benchmarks, basic lifestyle collection, and basic summaries.
+Includes lab PDF/image upload, glucometer photo or typed glucose input, extraction with confirmation, dated timeline, plain-language summary, and doctor-visit brief.
 
 ### Phase 2: Personal Intelligence
 
 Goal: make the product feel deeply personal.
 
-Includes more biomarker support, longitudinal trend detection, lifestyle correlation engine, personalized simulation, caregiver mode, voice-first experience, and mixed-language support expansion.
+Includes better longitudinal trend detection, more biomarkers, lightweight lifestyle context, voice-first experience, and mixed-language support.
 
 ### Phase 3: Community Intelligence
 
@@ -349,21 +413,21 @@ Patient-facing capabilities:
 
 ## Business Model
 
+Subscriptions are plausible, but v1 should not optimize around payment before repeated value is proven. The first monetization trigger should come after users generate a second or third useful summary.
+
 Freemium tier:
 
-- Basic uploads.
-- Basic glucose tracking.
-- Simple summaries.
-- Beginner visualizations.
-- Limited public benchmark comparison.
+- Limited report uploads.
+- Basic timeline.
+- Simple doctor-visit summary.
 
 Premium tier:
 
 - Unlimited uploads.
 - Advanced AI summaries.
-- Lifestyle simulation.
 - Long-term trend analysis.
 - Caregiver sharing.
+- Lifestyle simulation.
 - Advanced community benchmarks.
 - Doctor visit briefs.
 
@@ -390,4 +454,3 @@ DiaLens combines layers that are usually separate:
 - Longitudinal health memory that becomes more valuable over time.
 - Community intelligence that can create a data network effect.
 - Caregiver and doctor expansion from patient app to family health layer to physician intelligence layer.
-

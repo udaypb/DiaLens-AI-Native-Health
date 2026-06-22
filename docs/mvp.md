@@ -2,169 +2,156 @@
 
 ## Goal
 
-Prove that a user can give DiaLens messy health information and receive organized, understandable, useful health intelligence with minimal effort.
+Prove the patient-led launch wedge:
 
-## Feature Scope
+> A Type 2 diabetes patient can upload messy health data and get a clear timeline, plain-language summary, and doctor-visit brief in minutes.
 
-### 1. Zero-Friction Onboarding
+The MVP is not the full chronic disease platform. It is the smallest trustworthy product that proves upload-to-summary value.
 
-Capabilities:
+## Launch ICP
 
-- Simple account creation.
-- Device-native biometric login.
-- Large text UI.
-- Audio walkthrough.
-- Caregiver-assisted setup option.
+Motivated Type 2 diabetes patients who already have lab reports, glucose readings, or medication context and feel unprepared before doctor visits.
 
-Success metric: user completes onboarding in under 60 seconds.
+They need:
 
-### 2. Multimodal Health Input
+- A simple explanation of what their diabetes-related data says.
+- A dated view of recent values.
+- A summary they can bring to a doctor.
+- Confidence that the app is organizing information, not diagnosing or prescribing.
 
-Capabilities:
+## V1 Feature Scope
 
-- Upload PDF.
-- Upload image.
-- Take photo.
-- Enter glucose manually.
-- Speak health update.
-- Type health update.
+### 1. Upload-To-Summary Loop
 
-Success metric: user can add the first health data point in under 30 seconds.
+Inputs:
 
-### 3. AI Extraction And Categorization
+- PDF lab report.
+- Image lab report.
+- Glucometer photo.
+- Typed glucose value.
+- Short text note.
 
-Capabilities:
+Outputs:
 
-- Extract glucose values.
-- Extract HbA1c.
-- Extract cholesterol values.
-- Extract weight.
-- Extract blood pressure.
-- Classify report type.
-- Store by date.
-- Organize into timeline.
+- Extracted values.
+- User confirmation view.
+- Dated health timeline.
+- Plain-language summary.
+- Doctor-visit brief.
 
-Success metric: extraction accuracy is good enough for a user confirmation workflow.
+Success metric: user receives a useful first summary in under 5 minutes.
 
-### 4. Lifestyle Context Collection
+### 2. Extraction And Confirmation
 
-Capabilities:
+The system should extract:
 
-- Sleep duration.
-- Sleep and wake time.
-- Junk food frequency.
-- Exercise.
-- Stress.
-- Medication adherence.
-- Meal timing.
+- Glucose values.
+- HbA1c.
+- Cholesterol values.
+- Weight when present.
+- Blood pressure when present.
+- Report date.
+- Source document or input type.
 
-Input methods:
+Every extracted value should include:
 
-- Voice.
-- Chat.
-- Tap controls.
+- Source.
+- Confidence.
+- Confirmation status.
+- Original value and unit.
 
-Success metric: user completes daily lifestyle check-in in under 30 seconds.
+Success metric: extraction accuracy is good enough for user correction rather than blind trust.
 
-### 5. Simple Trend Visualization
+### 3. Timeline
 
-Capabilities:
+The timeline should show:
 
-- Beginner chart view.
-- Glucose trend.
-- HbA1c trend.
-- Lifestyle event markers.
-- Plain-language explanations.
-- Audio explanations.
+- Date.
+- Data type.
+- Extracted or entered value.
+- Source.
+- Confirmation state.
+- Short plain-language explanation.
 
-Success metric: user understands the main trend without needing chart literacy.
+Success metric: user can understand what changed without reading the original report.
 
-### 6. AI Health Summary
+### 4. Plain-Language Summary
 
-Capabilities:
+The summary should explain:
 
-- Daily summary.
-- Weekly summary.
-- Monthly summary.
-- "What changed?" summary.
-- "What should I ask my doctor?" summary.
+- What data was added.
+- Which values appear relevant.
+- What changed across available data.
+- What is uncertain or missing.
+- What the user may want to ask a doctor.
 
-Success metric: user rates summaries as useful and understandable.
+Success metric: users can explain back the summary in their own words.
 
-### 7. Public Benchmark Comparison
+### 5. Doctor-Visit Brief
 
-Capabilities:
+The brief should include:
 
-- Compare values against public medical benchmark ranges.
-- Compare age-group patterns from public datasets where available.
-- Show contextual interpretation.
-- Avoid overclaiming.
+- Recent timeline.
+- Key extracted values.
+- User-entered glucose readings or notes.
+- Important unknowns.
+- Questions to discuss with a doctor.
+- Medical boundary language.
 
-Success metric: user understands whether values are generally stable, rising, or worth attention.
+Success metric: user would bring the brief to an appointment.
 
-### 8. Basic Lifestyle Simulator
+## Explicitly Out Of V1
 
-Capabilities:
+Do not include these in the first MVP build:
 
-- Sleep scenario.
-- Junk food scenario.
-- Walking scenario.
-- Late dinner scenario.
+- Community benchmarks.
+- Lifestyle simulator.
+- EHR integrations.
+- Doctor dashboard.
+- Genomic therapy narrative.
+- Caregiver sharing.
+- Full biometric onboarding.
+- Broad voice-first mixed-language experience.
 
-Success metric: user engages with at least one simulation per week.
+These remain part of the broader strategy, but they should not distract from proving the upload-to-summary wedge.
 
 ## Definition Of Done
 
 The MVP is successful if a user can:
 
-1. Open the app with almost no login friction.
-2. Add health information without knowing what category it belongs to.
-3. Upload or speak in natural mixed language.
-4. Have AI extract and organize data correctly.
-5. See their health timeline.
-6. Understand glucose and biomarker trends in simple language.
-7. Add lifestyle context quickly.
-8. See public benchmark comparisons.
-9. Run simple lifestyle simulations.
-10. Generate a useful doctor visit summary.
+1. Upload a diabetes-related lab report or image.
+2. Add a glucose value or short note.
+3. Review extracted values with source and confidence.
+4. Correct or confirm extracted values.
+5. See a dated health timeline.
+6. Read a plain-language summary.
+7. Generate a doctor-visit brief.
+8. Understand that DiaLens is not diagnosing, prescribing, or replacing a doctor.
 
 ## Metrics
 
 Activation:
 
-- Onboarding completion rate.
-- Time to first health upload.
-- First data extraction success rate.
+- Time from landing page to first upload.
+- Time from upload to useful summary.
+- First extraction success rate.
 
-Ease of use:
+Comprehension:
 
-- Percentage of users completing first upload without help.
-- Percentage of elderly users completing daily check-in.
-- Audio guidance completion rate.
+- Percentage of users who can explain back the summary.
+- Percentage of users who understand what is uncertain.
+- Percentage of users who understand the product is not medical advice.
 
-Engagement:
+Trust:
 
-- Weekly active users.
-- Number of uploads per user per month.
-- Number of lifestyle entries per week.
-- Number of AI questions asked.
-
-Intelligence quality:
-
-- Extraction accuracy.
+- User-rated summary usefulness.
+- User-rated insight trust.
 - User correction rate.
-- Summary usefulness rating.
-- Insight trust rating.
+- Unsafe or confusing insight rate.
 
 Retention:
 
-- Day 7 retention.
-- Day 30 retention.
-- Month 3 retention.
-
-Benchmark engagement:
-
-- Benchmark views per user.
-- Simulation usage.
-- Community comparison opt-in rate.
+- Second report upload within 14 days.
+- Follow-up glucose entry within 14 days.
+- Doctor brief regenerated or shared by the user.
 

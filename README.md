@@ -25,20 +25,37 @@ Healthcare has a data problem, but patients have a friction problem. DiaLens exi
 
 ## MVP Direction
 
-The MVP should prove one idea:
+The v1 MVP should prove one launch wedge:
 
-> A user can give DiaLens messy health information, and DiaLens turns it into organized, understandable, useful health intelligence with minimal effort.
+> A Type 2 diabetes patient can upload messy health data and get a clear timeline, plain-language summary, and doctor-visit brief in minutes.
 
-Core MVP capabilities:
+Launch positioning:
 
-- Zero-friction onboarding with device-native biometrics and simple fallback access.
-- Multimodal health input through PDFs, photos, images, speech, chat, and manual entry.
-- AI extraction and categorization for glucose, HbA1c, cholesterol, weight, blood pressure, prescriptions, dates, and report types.
-- Lifestyle context collection for sleep, meal timing, exercise, stress, medication adherence, travel, illness, and mood.
-- Simple trend visualizations with progressive complexity and plain-language explanations.
-- AI summaries for daily, weekly, monthly, doctor-visit, and "what changed" views.
-- Public benchmark comparisons with conservative medical framing.
-- Basic lifestyle simulation for sleep, walking, late dinners, and junk-food scenarios.
+> Turn diabetes reports into a simple doctor-ready health summary.
+
+Initial wedge:
+
+- Patient-led launch.
+- Motivated Type 2 diabetes patients who already have lab reports or glucose readings.
+- Users who feel unprepared for doctor visits and want simple, organized context.
+
+V1 capabilities:
+
+- Upload PDF or image lab reports.
+- Add a glucometer photo, typed glucose value, or short text note.
+- Extract values with source, confidence, and user confirmation.
+- Create a dated health timeline.
+- Generate a plain-language summary.
+- Generate a doctor-visit brief.
+
+Deferred until after v1 proof:
+
+- Community benchmarks.
+- Lifestyle simulator.
+- EHR integrations.
+- Doctor dashboard.
+- Genomics and personalized therapy narrative.
+- Caregiver sharing.
 
 ## Safety Positioning
 
@@ -68,13 +85,13 @@ Trust is part of the product. Every important insight should carry source contex
 - [docs/charter.md](docs/charter.md): company charter and long-term market thesis.
 - [docs/product-strategy.md](docs/product-strategy.md): DiaLens business-level MVP and product strategy.
 - [docs/mvp.md](docs/mvp.md): focused MVP scope, success metrics, and definition of done.
+- [docs/launch-plan.md](docs/launch-plan.md): validation, private MVP, patient-led launch, and expansion sequence.
 - [docs/safety-and-trust.md](docs/safety-and-trust.md): medical safety boundaries and trust principles.
 
 ## Near-Term Build Questions
 
 - What is the first target platform: iOS, Android, web, or cross-platform mobile?
-- Which data source comes first: manual glucose entry, report upload, glucometer photo, or voice note?
+- Which upload path should anchor the first prototype: lab PDF or lab image?
 - Which model workflow owns extraction, confirmation, and uncertainty tracking?
 - What storage boundary is required for PHI from day one?
-- What public benchmark datasets are acceptable for the MVP?
-
+- What is the minimum privacy posture required before concierge validation with real user reports?

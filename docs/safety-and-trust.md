@@ -4,7 +4,7 @@ DiaLens handles health information and must maintain conservative medical bounda
 
 ## Product Position
 
-DiaLens is an AI-native health intelligence platform. It organizes, explains, summarizes, and contextualizes health data.
+DiaLens is an AI-native consumer health organizer. It organizes, explains, summarizes, and contextualizes health data so patients can better understand records and prepare for doctor visits.
 
 DiaLens is not:
 
@@ -38,6 +38,28 @@ The app must not:
 - Tell users to ignore medical advice.
 - Hide uncertainty from users.
 - Present population benchmarks as individualized medical conclusions.
+
+## V1 Safety Posture
+
+The first launch should stay inside organization, explanation, summarization, and visit preparation.
+
+V1 should avoid:
+
+- Diagnosis.
+- Treatment recommendations.
+- Medication changes.
+- Dosage advice.
+- Individualized prediction.
+- Certain causal claims.
+- Claims that a value means a specific disease state without clinician review.
+
+V1 should prefer:
+
+- "This report appears to show..."
+- "This value was found in your uploaded document..."
+- "This may be worth discussing with your doctor..."
+- "This is uncertain until confirmed..."
+- "This is not medical advice."
 
 ## Insight Requirements
 
@@ -74,3 +96,14 @@ Caregiver views should be read-only by default.
 - Prefer confirmation workflows before using extracted data in important summaries.
 - Design for auditability from day one.
 
+## Regulatory References
+
+These references should inform product wording, safety boundaries, privacy design, and launch review:
+
+- FDA Clinical Decision Support Software guidance: https://www.fda.gov/regulatory-information/search-fda-guidance-documents/clinical-decision-support-software
+- FTC Health Breach Notification Rule guidance: https://www.ftc.gov/business-guidance/resources/complying-ftcs-health-breach-notification-rule-0
+- HHS HIPAA covered entity guidance: https://www.hhs.gov/hipaa/for-professionals/covered-entities/index.html
+
+Operating assumption for v1:
+
+DiaLens should be treated as a consumer health product handling sensitive health data, even if it is not initially a covered entity or business associate under HIPAA. Privacy, consent, breach notification readiness, and data minimization should be designed conservatively from day one.
