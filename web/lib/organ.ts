@@ -1,0 +1,204 @@
+import {metrics,normalized,type Measurement} from './health.ts';
+
+export type OrganStatus='good'|'watch'|'attention'|'unknown';
+export type OrganId='heart'|'lungs'|'brain'|'liver'|'pancreas'|'stomach'|'intestines'|'kidneys'|'bladder'|'glands'|'eyes'|'bones'|'muscles';
+export type Organ={id:OrganId;name:string;system:string;description:string;match:RegExp};
+
+export const organs:Organ[]=[
+ {id:'heart',name:'Heart',system:'cardiac',description:'Chambers, valves, walls and coronary vessels of the heart.',match:/cusp|leaflet|valve|wall of|cavity of (left|right)|coronary artery|cardiac vein/i},
+ {id:'lungs',name:'Lungs & airways',system:'respiratory',description:'Trachea, bronchi, airway trees and pulmonary vessels.',match:/bronch|trachea|pulmonary/i},
+ {id:'brain',name:'Brain',system:'nervous',description:'Cerebrum, cerebellum, brainstem and deep nuclei.',match:/gyrus|cerebell|midbrain|pons|medulla oblongata|thalamus|hippocampus|amygdala|caudate nucleus|putamen|globus pallidus|corpus callosum|fornix of forebrain|hypothalamus|mammillary|colliculus|optic chiasm|optic tract|lateral ventricle|third ventricle|fourth ventricle|interventricular foramen|septum of telencephalon|insula|internal capsule|white matter|fusiform|parahippocampal|habenula|commissure|geniculate|stria|peduncle|interpeduncular|lamina terminalis|tuber cinereum|cerebral aqueduct|cerebral artery|communicating artery|choroidal artery|cerebellar artery|cerebral vein|basal vein/i},
+ {id:'liver',name:'Liver & gallbladder',system:'digestive',description:'Liver lobes, bile ducts, gallbladder and hepatic vessels.',match:/liver|hepatic|hepatovenous|gallbladder|cystic duct|portal vein/i},
+ {id:'pancreas',name:'Pancreas',system:'digestive',description:'Insulin-producing organ behind the stomach, with its feeding vessels.',match:/pancreas|splenic/i},
+ {id:'stomach',name:'Stomach',system:'digestive',description:'The stomach, its outlet and gastric vessels.',match:/stomach|gastric/i},
+ {id:'intestines',name:'Intestines',system:'digestive',description:'Small bowel, colon, rectum and their mesenteric vessels.',match:/colon|ileum|jejunum|duodenum|appendix|rectum|ileocecal|taenia|mesentery|mesoappendix|colic|ileal|mesenteric/i},
+ {id:'kidneys',name:'Kidneys',system:'urinary',description:'Paired filters and their renal vessels.',match:/kidney|renal/i},
+ {id:'bladder',name:'Bladder & urinary tract',system:'urinary',description:'Ureters, bladder and urethra.',match:/bladder|ureter|urethra/i},
+ {id:'glands',name:'Endocrine glands',system:'endocrine',description:'Pituitary, pineal and adrenal glands with their vessels. The thyroid is not modeled in this reference atlas.',match:/pineal|pituitary|adrenal|suprarenal/i},
+ {id:'eyes',name:'Eyes',system:'sensory',description:'Eyeballs, lenses, retinas, optic nerves and tear system.',match:/eyeball|cornea|corona ciliaris|iris|\blens\b|retina\b|retinal|sclera|vitreous body|lacrimal|tarsal plate|tendinous ring|choroid|optic nerve|ophthalmic/i},
+ {id:'bones',name:'Bones & joints',system:'skeletal',description:'Spine, pelvis, ribs and the long bones of the limbs.',match:/vertebr|intervertebral|femur|tibia|fibula|hip bone|sacrum|humerus|radius|ulna|patella|clavicle|scapula|sternum|\brib\b|ribs|costal cartilage/i},
+ {id:'muscles',name:'Postural muscles',system:'muscular',description:'Core, back and limb muscles that hold you upright.',match:/abdominis|spinalis|semispinalis|gluteus|femoris|gastrocnemius|soleus|biceps|triceps|deltoid|pectoralis|latissimus|trapezius|vastus|quadratus|obliqu|tibialis|adductor|gracilis|sartorius|hamstring|erector/i},
+];
+
+export const biomarkerOrgans:Record<string,OrganId[]>={
+ hba1c:['pancreas','heart','kidneys','eyes','brain'],
+ glucose:['pancreas','brain'],
+ ldl:['heart'],
+ hdl:['heart'],
+ cholesterol:['heart','liver'],
+ triglycerides:['heart','liver'],
+ alt:['liver'],
+ ast:['liver','muscles'],
+ creatinine:['kidneys','muscles'],
+ egfr:['kidneys'],
+ hemoglobin:['bones','heart'],
+ tsh:['glands'],
+ vitaminD:['bones','muscles'],
+ bmi:['heart','bones','muscles'],
+};
+
+export const organBiomarkers:Record<string,string[]>=Object.fromEntries(organs.map(o=>[o.id,Object.entries(biomarkerOrgans).filter(([,list])=>list.includes(o.id)).map(([metric])=>metric)]));
+
+export function organById(id:string):Organ|undefined{return organs.find(o=>o.id===id)}
+export function systemsForMetric(metric:string):string[]{return [...new Set([metrics[metric]?.system,...(biomarkerOrgans[metric]||[]).map(o=>organById(o)?.system)])].filter((s):s is string=>!!s)}
+
+export type Signal={metric:string;value:number;unit:string;date:string;status:OrganStatus;low?:number;high?:number;rangeOrigin:'report'|'general'|'none';source:string};
+export type Tone={status:OrganStatus;score?:number};
+export type OrganState={organ:OrganId;status:OrganStatus;score?:number;signals:Signal[]};
+
+export const statusColor:Record<OrganStatus,string>={good:'#5e9c86',watch:'#c2a25a',attention:'#b3705d',unknown:'#9fb0b8'};
+export const statusLabel:Record<OrganStatus,string>={good:'In typical range',watch:'Near a band edge',attention:'Outside typical band',unknown:'No signal yet'};
+
+export function rangeStatus(value:number,low:number,high:number):'good'|'watch'|'attention'{
+ const width=high-low||1;
+ if(value>=low&&value<=high)return 'good';
+ const distance=value<low?low-value:value-high;
+ return distance<=width*.15?'watch':'attention';
+}
+function healthiness(value:number,low:number,high:number):number{
+ const width=high-low||1;
+ if(value>=low&&value<=high)return 1;
+ const distance=value<low?low-value:value-high;
+ return Math.max(0,1-distance/width);
+}
+
+export type LatestValue={value:number;unit:string;date:string;low?:number;high?:number;source:string;override:boolean};
+
+export function latestByMetric(measurements:Measurement[],overrides?:Record<string,number>|null):Record<string,LatestValue>{
+ const latest:Record<string,Measurement>={};
+ for(const m of measurements){const n=normalized(m);const metric=metrics[m.metric]?m.metric:undefined;if(!metric)continue;const prev=latest[metric];if(!prev||n.date.localeCompare(prev.date)>=0)latest[metric]=n}
+ const out:Record<string,LatestValue>={};
+ for(const [metric,m] of Object.entries(latest))out[metric]={value:m.value,unit:m.unit,date:m.date,low:m.low,high:m.high,source:m.source,override:false};
+ if(overrides)for(const [metric,value] of Object.entries(overrides)){if(!metrics[metric]||!Number.isFinite(value))continue;const base=out[metric]||{value:metrics[metric].typical[0],unit:metrics[metric].unit,date:'',source:''};out[metric]={...base,value,override:true}}
+ return out;
+}
+
+export function organState(organ:OrganId,values:Record<string,LatestValue>):OrganState{
+ const signals:Signal[]=(organBiomarkers[organ]||[]).flatMap(metric=>{
+  const v=values[metric];if(!v)return [];
+  const band=v.low!==undefined&&v.high!==undefined?{low:v.low,high:v.high,origin:'report' as const}:{low:metrics[metric].typical[0],high:metrics[metric].typical[1],origin:'general' as const};
+  return [{metric,value:v.value,unit:v.unit,date:v.date,status:rangeStatus(v.value,band.low,band.high),low:band.low,high:band.high,rangeOrigin:band.origin,source:v.source}];
+ });
+ const scored=signals.filter(s=>s.status!=='unknown');
+ const score=scored.length?scored.reduce((n,s)=>n+(s.status==='good'?1:s.status==='watch'?.55:0),0)/scored.length:undefined;
+ return {organ,status:score===undefined?'unknown':score>=.75?'good':score>=.45?'watch':'attention',score,signals};
+}
+
+export function allOrganStates(measurements:Measurement[],overrides?:Record<string,number>|null):Record<OrganId,OrganState>{
+ const values=latestByMetric(measurements,overrides);
+ return Object.fromEntries(organs.map(o=>[o.id,organState(o.id,values)])) as Record<OrganId,OrganState>;
+}
+
+export type BodyMorph={bulk:number;posture:number;muscle:number;knee:number;vitality:number};
+
+export function bodyMorph(measurements:Measurement[],overrides?:Record<string,number>|null):BodyMorph{
+ const values=latestByMetric(measurements,overrides);
+ const h=(metric:string)=>{const v=values[metric];if(!v)return undefined;const [low,high]=metrics[metric].typical;return healthiness(v.value,low,high)};
+ const mean=(ids:string[],weights:number[])=>{let sum=0,total=0;ids.forEach((id,i)=>{const value=h(id);if(value===undefined)return;sum+=value*weights[i];total+=weights[i]});return total?sum/total:undefined};
+ const vitality=mean(['hba1c','glucose','ldl','hdl','cholesterol','triglycerides','alt','ast','creatinine','egfr','hemoglobin','tsh','vitaminD','bmi'],[1.2,1,.8,.8,.6,.8,.7,.5,1,1,.8,.8,.8,1.1])??0.72;
+ const metabolic=mean(['bmi','hba1c','glucose','triglycerides','ldl'],[1.4,.9,.7,.8,.7]);
+ const bulk=metabolic===undefined?.3:Math.min(1,.08+.85*(1-metabolic));
+ const frame=mean(['vitaminD','hemoglobin','creatinine','bmi'],[1.2,.9,.7,2]);
+ const muscle=frame===undefined?.55:Math.min(1,.3+.68*frame);
+ const posture=Math.min(1,.14+.66*(1-vitality));
+ const vitaminHealth=h('vitaminD'),bmiHealth=h('bmi');
+ const knee=Math.min(1,.1+.42*(1-vitality)+(vitaminHealth===undefined?0:.28*(1-vitaminHealth))+(bmiHealth===undefined?0:.2*(1-bmiHealth)));
+ return {bulk,posture,muscle,knee,vitality};
+}
+
+export const sliderBounds:Record<string,[number,number]>={
+ hba1c:[3.5,12],glucose:[40,300],ldl:[30,250],hdl:[20,120],cholesterol:[80,350],triglycerides:[30,500],
+ alt:[5,200],ast:[5,200],creatinine:[.2,3],egfr:[15,130],hemoglobin:[7,20],tsh:[.05,10],vitaminD:[5,80],bmi:[15,45],
+};
+
+export function simulationDefaults(measurements:Measurement[]):Record<string,number>{
+ const values=latestByMetric(measurements);
+ const out:Record<string,number>={};
+ for(const id of Object.keys(values))out[id]=values[id].value;
+ return out;
+}
+
+export type OrganPart={id:string;name:string;match:RegExp};
+export const organParts:Partial<Record<OrganId,OrganPart[]>>={
+ heart:[
+  {id:'chambers',name:'Chambers & walls',match:/cavity of|wall of/i},
+  {id:'valves',name:'Valves & cusps',match:/cusp|leaflet/i},
+  {id:'coronary',name:'Coronary arteries',match:/coronary artery/i},
+  {id:'veins',name:'Cardiac veins',match:/cardiac vein/i},
+ ],
+ lungs:[
+  {id:'airways',name:'Trachea & main bronchi',match:/trachea|main bronchus/i},
+  {id:'trees',name:'Bronchial trees',match:/bronchial tree/i},
+  {id:'vessels',name:'Pulmonary vessels',match:/pulmonary/i},
+ ],
+ brain:[
+  {id:'cortex',name:'Cerebral cortex & fibers',match:/gyrus|insula|fusiform|parahippocampal|white matter|internal capsule|corpus callosum|fornix|septum|commissure/i},
+  {id:'cerebellum',name:'Cerebellum',match:/cerebellum/i},
+  {id:'stem',name:'Brainstem',match:/midbrain|pons|medulla oblongata|colliculus|peduncle|lamina terminalis|tuber cinereum/i},
+  {id:'nuclei',name:'Deep nuclei',match:/caudate|putamen|pallidus|thalamus|hippocampus|amygdala|habenula|mammillary|geniculate|stria/i},
+  {id:'ventricles',name:'Ventricles',match:/ventricle|interventricular foramen|aqueduct/i},
+  {id:'arteries',name:'Cerebral arteries',match:/cerebral artery|communicating artery|choroidal artery|cerebellar artery/i},
+  {id:'veins',name:'Cerebral veins',match:/cerebral vein|basal vein/i},
+ ],
+ liver:[
+  {id:'lobes',name:'Liver lobes',match:/lobe of liver/i},
+  {id:'biliary',name:'Gallbladder & bile ducts',match:/gallbladder|duct|biliary/i},
+  {id:'arteries',name:'Hepatic arteries',match:/hepatic artery/i},
+  {id:'portal',name:'Portal veins',match:/portal vein/i},
+  {id:'veins',name:'Hepatic veins',match:/hepatic vein/i},
+ ],
+ pancreas:[
+  {id:'parenchyma',name:'Pancreas & duct',match:/pancreas|pancreatic duct/i},
+  {id:'vessels',name:'Splenic & pancreatic vessels',match:/splenic|pancreaticoduodenal|pancreatic artery|pancreatic vein/i},
+ ],
+ stomach:[
+  {id:'stomach',name:'Stomach',match:/stomach/i},
+  {id:'vessels',name:'Gastric vessels',match:/gastric/i},
+ ],
+ intestines:[
+  {id:'duodenum',name:'Duodenum',match:/duodenum/i},
+  {id:'small',name:'Jejunum & ileum',match:/jejunum|ileum|ileocecal|taenia/i},
+  {id:'colon',name:'Colon & mesenteric vessels',match:/colon|colic|mesenteric|mesentery/i},
+  {id:'rectum',name:'Rectum',match:/rectum/i},
+  {id:'appendix',name:'Appendix',match:/appendix|mesoappendix/i},
+ ],
+ kidneys:[
+  {id:'kidneys',name:'Kidneys',match:/kidney/i},
+  {id:'arteries',name:'Renal arteries',match:/renal artery/i},
+  {id:'veins',name:'Renal veins',match:/renal vein/i},
+ ],
+ bladder:[
+  {id:'bladder',name:'Bladder',match:/bladder/i},
+  {id:'ureters',name:'Ureters',match:/ureter/i},
+  {id:'urethra',name:'Urethra',match:/urethra/i},
+ ],
+ glands:[
+  {id:'pineal',name:'Pineal gland',match:/pineal/i},
+  {id:'pituitary',name:'Pituitary gland',match:/pituitary/i},
+  {id:'adrenals',name:'Adrenal glands',match:/adrenal/i},
+  {id:'vessels',name:'Suprarenal vessels',match:/suprarenal/i},
+ ],
+ eyes:[
+  {id:'globe',name:'Eyeball & coats',match:/eyeball|cornea|sclera|vitreous|anterior chamber/i},
+  {id:'lensiris',name:'Lens, iris & ciliary body',match:/\blens\b|iris|ciliary|choroid/i},
+  {id:'retina',name:'Retina',match:/retina/i},
+  {id:'optic',name:'Optic nerve',match:/optic nerve|optic tract|optic chiasm|tendinous ring/i},
+  {id:'lacrimal',name:'Lacrimal system',match:/lacrimal|tarsal/i},
+  {id:'vessels',name:'Orbital vessels & nerves',match:/ophthalmic/i},
+ ],
+ bones:[
+  {id:'spine',name:'Spine',match:/vertebr|sacrum|coccyx/i},
+  {id:'thorax',name:'Ribs, sternum & shoulder girdle',match:/\brib\b|ribs|costal|sternum|clavicle|scapula/i},
+  {id:'pelvis',name:'Pelvis',match:/hip bone/i},
+  {id:'legs',name:'Leg bones',match:/femur|tibia|fibula|patella/i},
+  {id:'arms',name:'Arm bones',match:/humerus|radius|ulna/i},
+ ],
+ muscles:[
+  {id:'core',name:'Core',match:/abdominis|obliqu|pyramidal|quadratus lumborum|transversus/i},
+  {id:'back',name:'Back',match:/spinalis|semispinalis|erector|latissimus|trapezius|splenius|rhomboideus|iliocostalis|longissimus/i},
+  {id:'glutes',name:'Glutes',match:/gluteus/i},
+  {id:'thighs',name:'Thighs',match:/femoris|vastus|adductor|gracilis|sartorius|tensor|hamstring/i},
+  {id:'calves',name:'Calves & shins',match:/gastrocnemius|soleus|tibialis|peroneus|digitorum/i},
+  {id:'shoulders',name:'Shoulders & arms',match:/deltoid|pectoralis|biceps|triceps|supraspinatus|infraspinatus|subscapularis|teres|coracobrachialis|brachialis|brachioradialis|anconeus/i},
+ ],
+};
