@@ -1,6 +1,6 @@
 import {it} from 'node:test';
 import assert from 'node:assert/strict';
-import {pickableMeshes,organCameraDistance,stableStructureAnchor,fullBodyCameraDistance} from './anatomy-render.ts';
+import {pickableMeshes,organCameraDistance,stableStructureAnchor,fullBodyCameraDistance,localizedSelectionRadius} from './anatomy-render.ts';
 import {contextsForPart,structureDescription,organContexts} from './organ-detail.ts';
 import {organParts,organBiomarkers,type OrganId} from './organ.ts';
 void it('repeated pointer picking cannot resurrect hidden parts or hidden systems',()=>{
@@ -55,4 +55,10 @@ void it('full body reset fits the complete body in portrait and landscape',()=>{
   assert.ok((d-.22)*tan*aspect>.48,'hands must be inside frame');
  }
  assert.ok(fullBodyCameraDistance(32,.3)>fullBodyCameraDistance(32,1.8));
+});
+void it('broad muscle selections are localized while tiny structures stay fully highlighted',()=>{
+ assert.equal(localizedSelectionRadius('muscular',.03),0);
+ assert.equal(localizedSelectionRadius('digestive',.2),0);
+ assert.ok(localizedSelectionRadius('muscular',.2)>0);
+ assert.ok(localizedSelectionRadius('muscular',.2)<.2);
 });

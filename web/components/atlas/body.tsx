@@ -5,7 +5,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {gunzipSync} from 'fflate';
 import {createAnatomyPicker} from '@/lib/anatomy-picker';
-import {pickableMeshes,organCameraDistance,stableStructureAnchor,fullBodyCameraDistance} from '@/lib/anatomy-render';
+import {pickableMeshes,organCameraDistance,stableStructureAnchor,fullBodyCameraDistance,localizedSelectionRadius} from '@/lib/anatomy-render';
 import {organContexts} from '@/lib/organ-detail';
 import {metrics,systems} from '@/lib/health';
 import {organById,organParts,organs,statusColor,statusLabel,type OrganId,type OrganStatus,type Signal} from '@/lib/organ';
@@ -126,6 +126,40 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
   // Neon magenta is reserved for selection: no anatomy system or tone color comes close to it.
   const highlightMats=new Map<string,THREE.MeshStandardMaterial>();
   const highlightMaterial=(system:string):THREE.MeshStandardMaterial=>{const key=system+(live.current.organ?'|solo':'|body');let mat=highlightMats.get(key);if(!mat){mat=new THREE.MeshStandardMaterial({color:'#ff2fd6',emissive:'#ff1ad9',emissiveIntensity:.9,roughness:.3,side:THREE.DoubleSide});if(!live.current.organ)patch(mat);highlightMats.set(key,mat);materials.push(mat)}return mat};
+  const localHighlightMats=new Map<string,THREE.MeshStandardMaterial>();
+  const localHighlightMaterial=(system:string,center:THREE.Vector3,radius:number):THREE.MeshStandardMaterial=>{const key=system+(live.current.organ?'|solo':'|body');let mat=localHighlightMats.get(key) as THREE.MeshStandardMaterial&{userData:{selectCenter?:THREE.Vector3;selectRadius?:{value:number}}};if(!mat){mat=new THREE.MeshStandardMaterial({color:systems.find(s=>s.id===system)?.color||'#bbcaca',roughness:.48,metalness:0,side:THREE.DoubleSide});const selectCenter=new THREE.Vector3(),selectRadius={value:radius};mat.userData.selectCenter=selectCenter;mat.userData.selectRadius=selectRadius;mat.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms);shader.uniforms.uSelectCenter={value:selectCenter};shader.uniforms.uSelectRadius=selectRadius;shader.vertexShader='uniform float uBulk,uPosture,uMuscle,uKnee,uFeminine;\nvarying vec3 vSelectPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>',`vec3 transformed=vec3(position);
+    vSelectPosition=position;
+    float by=transformed.y;
+    float shoulder=smoothstep(1.30,1.45,by)*(1.0-smoothstep(1.55,1.72,by));
+    float hipband=smoothstep(.78,.92,by)*(1.0-smoothstep(1.02,1.16,by));
+    float waistband=smoothstep(.95,1.06,by)*(1.0-smoothstep(1.16,1.32,by));
+    transformed.x*=1.0-uFeminine*.075*shoulder;
+    transformed.x*=1.0+uFeminine*.115*hipband;
+    transformed.x*=1.0-uFeminine*.05*waistband;
+    float femc=(by-1.22)/.09;
+    transformed.z+=uFeminine*.05*exp(-femc*femc);
+    transformed.y*=(1.0-uFeminine*.018);
+    float bellyd=(by-.95)/.22;
+    float belly=exp(-bellyd*bellyd);
+    float chestd=(by-1.28)/.16;
+    float chestband=exp(-chestd*chestd);
+    float radialLen=length(transformed.xz);
+    vec2 rdir=radialLen>1e-4?transformed.xz/radialLen:vec2(1.0,0.0);
+    float grow=uBulk*(belly*.34+chestband*.15);
+    transformed.x+=rdir.x*grow;transformed.z+=rdir.y*grow;
+    float upper=smoothstep(.9,1.12,by);
+    transformed.z+=uPosture*upper*upper*.17;
+    transformed.x*=1.0-uPosture*.05*shoulder;
+    transformed.z+=uPosture*.05*smoothstep(1.55,1.78,by);
+    float lowerleg=1.0-smoothstep(.22,.52,by);
+    transformed.z-=uKnee*.11*lowerleg*lowerleg;
+    transformed.y+=uKnee*.05*lowerleg*lowerleg;
+    float limb=smoothstep(.35,.55,by)*(1.0-smoothstep(1.45,1.6,by));
+    float thick=1.0+(uMuscle-.5)*.17*limb;
+    transformed.x*=thick;transformed.z*=thick;`);shader.fragmentShader='uniform vec3 uSelectCenter;uniform float uSelectRadius;varying vec3 vSelectPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      float selectFalloff=1.0-smoothstep(uSelectRadius*.42,uSelectRadius,distance(vSelectPosition,uSelectCenter));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.0,.08,.84),selectFalloff*.95);`)
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.0,.02,.82)*selectFalloff*.9;');};mat.customProgramCacheKey=()=>`dialens-local-select-${live.current.organ?'solo':'body'}`;localHighlightMats.set(key,mat);materials.push(mat)}mat.userData.selectCenter?.copy(center);if(mat.userData.selectRadius)mat.userData.selectRadius.value=radius;return mat};
   const hoverMats=new Map<string,THREE.MeshStandardMaterial>();
   const hoverMaterial=(system:string):THREE.MeshStandardMaterial=>{const key=system+(live.current.organ?'|solo':'|body');let mat=hoverMats.get(key);if(!mat){mat=new THREE.MeshStandardMaterial({color:'#ff8ae6',emissive:'#ff1ad9',emissiveIntensity:.22,roughness:.4,side:THREE.DoubleSide});if(!live.current.organ)patch(mat);hoverMats.set(key,mat);materials.push(mat)}return mat};
   // Selection silhouette: the marked piece's back faces pushed out along its own volume,
@@ -145,6 +179,8 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
   const markerRing=new THREE.Mesh(ringGeo,markerRingMat);markerRing.scale.setScalar(.014);markerRing.renderOrder=1001;
   marker.add(markerDot,markerRing);
   const pieceCenters=new Map<THREE.Mesh,THREE.Vector3>();let markedMesh:THREE.Mesh|undefined,markedName='',markedAnchor:{name:string;mesh:THREE.Mesh;local:THREE.Vector3}|undefined,hoverMesh:THREE.Mesh|undefined;
+  const markedRadius=(mesh:THREE.Mesh)=>localizedSelectionRadius(String(mesh.userData.system),mesh.geometry.boundingSphere?.radius||0);
+  const selectedMaterial=(mesh:THREE.Mesh,system:string)=>{const radius=!live.current.organ?markedRadius(mesh):0;return radius&&markedAnchor?.mesh===mesh?localHighlightMaterial(system,markedAnchor.local,radius):highlightMaterial(system)};
   const beaconByMetric=new Map<string,THREE.Group>();let beaconKey='';
   let structureKey='';
   const rebuildBeacons=()=>{
@@ -182,7 +218,7 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
       if(!mine){mesh.material=base!;return}
       const hovered=!!live.current.hoverPart&&groups.includes(live.current.hoverPart);
       mesh.material=(organPhysical(focusId,focusTone?.status||'unknown',id,hovered)||organMaterial(focusId,focusTone?.status||'unknown',id,true))!;
-      if(markedName&&mesh===markedMesh)mesh.material=highlightMaterial(id);
+      if(markedName&&mesh===markedMesh)mesh.material=selectedMaterial(mesh,id);
       else if(mesh===hoverMesh)mesh.material=organPhysical(focusId,focusTone?.status||'unknown',id,true)||hoverMaterial(id);
      });
     }else{
@@ -197,7 +233,7 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
       mesh.visible=true;mesh.castShadow=false;mesh.receiveShadow=false;
       const organ=meshOrgan.get(mesh),tone=organ?live.current.tones[organ]:undefined;
       mesh.material=(organ&&tone&&tone.status!=='unknown'?organMaterial(organ,tone.status,id,false):base)!;
-      if(markedName&&mesh===markedMesh)mesh.material=highlightMaterial(id);
+      if(markedName&&mesh===markedMesh)mesh.material=selectedMaterial(mesh,id);
       else if(mesh===hoverMesh)mesh.material=hoverMaterial(id);
      });
     }
@@ -284,7 +320,7 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
    for(const mat of highlightMats.values())mat.emissiveIntensity=Math.max(.18,breathe);
    outlineMatBody.opacity=outlineMatSolo.opacity=.55+.4*(.5+.5*Math.sin(time*.005));
    outline.visible=false;
-   if(partName&&markedMesh){
+   if(partName&&markedMesh&&!markedRadius(markedMesh)){
     let node:THREE.Object3D|null=markedMesh,markedVisible=true;
     while(node){if(!node.visible){markedVisible=false;break}node=node.parent}
     if(markedVisible){

@@ -23,3 +23,11 @@ export function fullBodyCameraDistance(verticalFov:number,aspect:number):number{
  const tangent=Math.tan(verticalFov*Math.PI/360);
  return Math.max(.98/tangent,.48/(tangent*Math.max(.1,aspect)))*1.16+.22;
 }
+
+/** Large BodyParts3D muscle meshes can contain several visually distinct regions.
+ * Keep tiny structures fully highlighted, but localize broad muscle selections around
+ * the clicked surface point so a small oblique tap does not repaint the whole abdomen. */
+export function localizedSelectionRadius(system:string,meshRadius:number):number{
+ if(system!=='muscular'||meshRadius<.045)return 0;
+ return Math.max(.018,Math.min(meshRadius*.34,.075));
+}
