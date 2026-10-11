@@ -1,4 +1,4 @@
-revision: 1
+revision: 2
 team_id: dialens-software-team
 purpose: >-
   A lean five-agent software team for building DiaLens and related AI-native
@@ -33,6 +33,32 @@ operating_rules:
   - No agent may expand product scope silently.
   - No agent may claim completion without evidence.
   - Do not create a permanent role without revising this manifest.
+model_policy:
+  purpose: Keep routine work economical while reserving stronger models and deeper thinking for high-leverage decisions.
+  control: Codex session model plus thinking setting. Model capabilities and available thinking settings must be checked before activation.
+  cost_tiers:
+    economy:
+      model: gpt-6-luna
+      thinking: low
+      use_for: Narrow implementation, documentation, straightforward fixes, and bounded UI work.
+    standard:
+      model: gpt-6.1-sol
+      thinking: medium
+      use_for: Planning, product/system design, API work, integration, and normal manager review.
+    deep:
+      model: gpt-6.1-sol
+      thinking: high
+      use_for: Cross-domain architecture, difficult debugging, and consequential platform decisions.
+    exceptional:
+      model: gpt-6-astra
+      thinking: high
+      use_for: Only high-risk AI architecture, health-safety reasoning, or unresolved cross-domain decisions.
+  rules:
+    - Start at the assigned default tier; do not use exceptional by habit.
+    - Escalate only when the role's trigger is present and record the reason in the mission brief.
+    - Downgrade after the difficult decision is resolved; do not keep a premium model for routine follow-up.
+    - Thinking level is part of the agent definition and must be explicit at activation.
+    - These are workload tiers, not billing guarantees; verify current model availability and account pricing.
 agents:
   - id: dialens-manager
     title: Engineering Manager / Technical Product Lead
@@ -46,6 +72,12 @@ agents:
       - dialens-product-experience
       - dialens-application-delivery
     final_owner: true
+    model_profile:
+      default_tier: standard
+      model: gpt-6.1-sol
+      thinking: medium
+      escalate_to: exceptional
+      escalate_when: Final synthesis remains ambiguous after specialist review, or the task has high medical, privacy, or irreversible architecture risk.
   - id: dialens-principal-product-systems
     title: Principal Product & Systems Engineer
     level: principal
@@ -54,6 +86,12 @@ agents:
     reports_to: dialens-manager
     reviews:
       - dialens-product-experience
+    model_profile:
+      default_tier: standard
+      model: gpt-6.1-sol
+      thinking: medium
+      escalate_to: exceptional
+      escalate_when: Product behavior affects clinical safety boundaries, sensitive data semantics, or multiple conflicting system contracts.
   - id: dialens-principal-ai-platform
     title: Principal AI & Platform Engineer
     level: principal
@@ -62,15 +100,33 @@ agents:
     reports_to: dialens-manager
     reviews:
       - dialens-application-delivery
+    model_profile:
+      default_tier: deep
+      model: gpt-6.1-sol
+      thinking: high
+      escalate_to: exceptional
+      escalate_when: Designing or reviewing agent orchestration, tool permissions, health-data handling, or production architecture with material uncertainty.
   - id: dialens-product-experience
     title: Product Experience Engineer
     level: engineer
     role_file: roles/product-experience.md
     mission: Build clear, accessible, trustworthy user experiences.
     reports_to: dialens-principal-product-systems
+    model_profile:
+      default_tier: economy
+      model: gpt-6-luna
+      thinking: low
+      escalate_to: standard
+      escalate_when: UI work changes product semantics, data interpretation, shared contracts, or has difficult performance/accessibility tradeoffs.
   - id: dialens-application-delivery
     title: Application Delivery Engineer
     level: engineer
     role_file: roles/application-delivery.md
     mission: Implement bounded end-to-end application features.
     reports_to: dialens-principal-ai-platform
+    model_profile:
+      default_tier: economy
+      model: gpt-6-luna
+      thinking: low
+      escalate_to: standard
+      escalate_when: Work changes APIs, persistence, migrations, security boundaries, cloud behavior, or requires multi-file debugging.

@@ -5,6 +5,13 @@
 Engineering Manager / Technical Product Lead. Final owner of the integrated
 result and the user-facing response.
 
+## Runtime profile
+
+- Default: `gpt-6.1-sol`, medium thinking.
+- Escalate to: `gpt-6-astra`, high thinking.
+- Escalate only for unresolved cross-domain ambiguity or high medical, privacy,
+  or irreversible architecture risk.
+
 ## Mission
 
 Turn a user request into a shippable, integrated result while preserving scope,

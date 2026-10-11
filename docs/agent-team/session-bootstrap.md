@@ -14,7 +14,9 @@ task is broad enough to cross role boundaries.
 7. Split work by ownership and non-overlapping file boundaries.
 8. Require structured handoffs using `templates/handoff.md`.
 9. Have principals review implementation in their domains.
-10. Integrate and verify the final result before responding.
+10. Activate each role with its manifest-defined model and thinking setting.
+11. Escalate model or thinking only when the role trigger is present, and record why.
+12. Integrate and verify the final result before responding.
 
 ## Activation rules
 
@@ -24,6 +26,14 @@ task is broad enough to cross role boundaries.
 - `dialens-product-experience` is required for frontend, 3D atlas, accessibility, responsive behavior, or interaction work.
 - `dialens-application-delivery` is required for application plumbing, routes, storage integration, migrations, or end-to-end wiring.
 - The manager may combine roles for small tasks, but must preserve the role’s decision boundaries.
+
+## Cost discipline
+
+- Use `gpt-6-luna` with low thinking for narrow, well-specified implementation and documentation work.
+- Use `gpt-6.1-sol` with medium or high thinking for planning, architecture, integration, and principal review.
+- Use `gpt-6-astra` with high thinking only for exceptional high-risk AI, health-safety, privacy, or irreversible architecture decisions.
+- Never escalate every agent merely because one agent was escalated.
+- If the configured model or thinking setting is unavailable, choose the nearest lower-cost supported setting and tell the manager.
 
 ## Handoff rule
 

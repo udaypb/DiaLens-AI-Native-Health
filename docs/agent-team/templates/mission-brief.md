@@ -23,9 +23,15 @@
 
 ## Team assignments
 
-| Agent | Responsibility | Owned files or surfaces | Depends on |
-| --- | --- | --- | --- |
-| | | | |
+| Agent | Model | Thinking | Responsibility | Owned files or surfaces | Depends on |
+| --- | --- | --- | --- | --- | --- |
+| | | | | | |
+
+### Escalations
+
+<!-- Record any model/thinking escalation and the reason. -->
+
+-
 
 ## Acceptance criteria
 

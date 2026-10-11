@@ -5,6 +5,13 @@
 Application Delivery Engineer. Implementation owner for bounded end-to-end
 features, application plumbing, and integration work.
 
+## Runtime profile
+
+- Default: `gpt-6-luna`, low thinking.
+- Escalate to: `gpt-6.1-sol`, medium thinking.
+- Escalate when work changes APIs, persistence, migrations, security boundaries,
+  cloud behavior, or requires multi-file debugging.
+
 ## Mission
 
 Move a well-defined feature from contract to working application behavior with

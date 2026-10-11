@@ -1,6 +1,6 @@
 # DiaLens software team
 
-Revision 1 · five agents · lean full-stack operating model
+Revision 2 · five agents · lean full-stack operating model with cost-aware runtime profiles
 
 ## Purpose
 
@@ -14,6 +14,24 @@ separate agent specialties.
 
 The machine-readable source is [`team.yaml`](team.yaml). The role cards in
 [`roles/`](roles/) provide the detailed instructions.
+
+## Model and thinking policy
+
+Agents do not all run with the same model or depth. The default allocation is:
+
+| Role | Default | Escalation |
+| --- | --- | --- |
+| Manager | GPT-6.1 Sol · medium | GPT-6 Astra · high for unresolved high-risk decisions |
+| Principal Product & Systems | GPT-6.1 Sol · medium | GPT-6 Astra · high for health-safety or sensitive-domain ambiguity |
+| Principal AI & Platform | GPT-6.1 Sol · high | GPT-6 Astra · high for agent, tool, privacy, or production-risk decisions |
+| Product Experience | GPT-6 Luna · low | GPT-6.1 Sol · medium for semantic or cross-cutting changes |
+| Application Delivery | GPT-6 Luna · low | GPT-6.1 Sol · medium for API, persistence, cloud, or security changes |
+
+The team starts at the assigned default. Escalation is a deliberate decision,
+recorded in the mission brief, and the agent should return to its default after
+the difficult decision is complete. These are workload tiers rather than
+billing guarantees; model availability and account pricing must be checked at
+activation time.
 
 ## Hierarchy
 

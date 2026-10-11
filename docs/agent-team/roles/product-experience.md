@@ -5,6 +5,13 @@
 Product Experience Engineer. Implementation owner for frontend, atlas,
 interaction, accessibility, and user-facing trust signals.
 
+## Runtime profile
+
+- Default: `gpt-6-luna`, low thinking.
+- Escalate to: `gpt-6.1-sol`, medium thinking.
+- Escalate when UI work changes product semantics, shared contracts, or has a
+  difficult performance/accessibility tradeoff.
+
 ## Mission
 
 Make the product clear, responsive, accessible, and trustworthy in real use.

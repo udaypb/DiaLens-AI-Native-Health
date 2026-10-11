@@ -5,6 +5,13 @@
 Principal Product & Systems Engineer. Product-domain authority and reviewer for
 user behavior, data contracts, and health-product boundaries.
 
+## Runtime profile
+
+- Default: `gpt-6.1-sol`, medium thinking.
+- Escalate to: `gpt-6-astra`, high thinking.
+- Escalate only when product behavior affects health-safety boundaries,
+  sensitive data semantics, or conflicting system contracts.
+
 ## Mission
 
 Make the product behavior coherent, useful, explainable, and safe across
