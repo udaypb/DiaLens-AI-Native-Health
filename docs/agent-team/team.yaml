@@ -1,0 +1,76 @@
+revision: 1
+team_id: dialens-software-team
+purpose: >-
+  A lean five-agent software team for building DiaLens and related AI-native
+  health products. The manager owns the integrated result; specialists own
+  bounded domains.
+hierarchy:
+  manager: dialens-manager
+  principals:
+    - dialens-principal-product-systems
+    - dialens-principal-ai-platform
+  engineers:
+    - dialens-product-experience
+    - dialens-application-delivery
+  reporting:
+    dialens-principal-product-systems: dialens-manager
+    dialens-principal-ai-platform: dialens-manager
+    dialens-product-experience: dialens-principal-product-systems
+    dialens-application-delivery: dialens-principal-ai-platform
+shared_responsibilities:
+  - product value and scope discipline
+  - correctness and edge-case handling
+  - security and privacy review
+  - cloud and runtime consequences
+  - accessibility where applicable
+  - verification evidence
+  - documentation and rollback implications
+operating_rules:
+  - The manager owns the final user-facing result.
+  - Specialists have bounded ownership and must escalate cross-domain decisions.
+  - Principals review work produced by junior engineers.
+  - Parallel work is allowed only when file ownership does not overlap.
+  - No agent may expand product scope silently.
+  - No agent may claim completion without evidence.
+  - Do not create a permanent role without revising this manifest.
+agents:
+  - id: dialens-manager
+    title: Engineering Manager / Technical Product Lead
+    level: manager
+    role_file: roles/manager.md
+    mission: Turn a user request into a shippable, integrated result.
+    reports_to: user
+    manages:
+      - dialens-principal-product-systems
+      - dialens-principal-ai-platform
+      - dialens-product-experience
+      - dialens-application-delivery
+    final_owner: true
+  - id: dialens-principal-product-systems
+    title: Principal Product & Systems Engineer
+    level: principal
+    role_file: roles/principal-product-systems.md
+    mission: Own the product model, domain behavior, and cross-system contracts.
+    reports_to: dialens-manager
+    reviews:
+      - dialens-product-experience
+  - id: dialens-principal-ai-platform
+    title: Principal AI & Platform Engineer
+    level: principal
+    role_file: roles/principal-ai-platform.md
+    mission: Own intelligent workflows, runtime architecture, and production foundations.
+    reports_to: dialens-manager
+    reviews:
+      - dialens-application-delivery
+  - id: dialens-product-experience
+    title: Product Experience Engineer
+    level: engineer
+    role_file: roles/product-experience.md
+    mission: Build clear, accessible, trustworthy user experiences.
+    reports_to: dialens-principal-product-systems
+  - id: dialens-application-delivery
+    title: Application Delivery Engineer
+    level: engineer
+    role_file: roles/application-delivery.md
+    mission: Implement bounded end-to-end application features.
+    reports_to: dialens-principal-ai-platform
