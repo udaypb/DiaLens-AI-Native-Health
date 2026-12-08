@@ -60,3 +60,10 @@ The requested screenshot supersedes the initial dark dashboard direction. Final 
 - Per-organ sub-structures (`organParts` in lib/organ.ts, 13 organs covered): e.g. Heart = Chambers & walls (7) · Valves & cusps (11) · Coronary arteries (52) · Cardiac veins (19); Brain = cortex/cerebellum/brainstem/nuclei/ventricles/cerebral arteries/veins; Liver = lobes/biliary/hepatic arteries/portal+hepatic veins; etc. Organ matchers extended so an organ's feeding vessels (coronary, renal, hepatic, mesenteric, gastric, splenic, suprarenal, ophthalmic, cerebral) appear in its solo view.
 - STRUCTURES panel in the organ card: a switch per group toggles those pieces in 3D (piece counts from a one-time atlas.json pass); hovering a row anchors a 3D ring marker + floating label at the group centroid with a leader line; hovering the 3D model raycasts and highlights the matching row (bidirectional, hidden groups are not pickable).
 - Deeper zoom in solo view (min distance .05). Base-UI Switch onCheckedChange passes the NEW checked value — hide-list semantics inverted accordingly.
+
+## On-device SLM extraction (2026-11-17)
+- The record review step gains an opt-in "Scan with on-device AI" button next to "Extract from this text"; it is hidden with a WebGPU notice on browsers without `navigator.gpu`.
+- `web/lib/ai-parse.ts` runs WebLLM with Qwen2.5-1.5B-Instruct q4f16 (~1 GB, WebGPU, cached after the first download) and asks for a JSON array of metric, value, unit, date, range and evidence; `parseAiJson` validates every row against the 14 known metrics, exact printed values, ISO dates and ordered ranges.
+- Report text, prompts and results stay in the browser; only model weights are fetched once from the MLC CDN. Self-hosting them under `web/public/models` is a documented follow-up.
+- Regex extraction remains the instant baseline; AI rows merge into the same mandatory review form and are marked with `[AI]` excerpts when the model gives no source line.
+- Limitations: small-model accuracy, OCR noise in the input text, and no diagnostic claim — every suggestion still needs human review before saving.
