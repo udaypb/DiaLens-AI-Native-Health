@@ -7,13 +7,15 @@ import {gunzipSync} from 'fflate';
 import {createAnatomyPicker} from '@/lib/anatomy-picker';
 import {pickableMeshes,organCameraDistance,stableStructureAnchor,fullBodyCameraDistance,localizedSelectionRadius} from '@/lib/anatomy-render';
 import {organContexts} from '@/lib/organ-detail';
+import {createOrganPhysicalMaterial,updateOrganPulse} from '@/lib/organ-materials';
+import {loadOrganGlb,disposeOrganAssets} from '@/lib/organ-assets';
 import {metrics,systems} from '@/lib/health';
-import {organById,organParts,organs,statusColor,statusLabel,type OrganId,type OrganStatus,type Signal} from '@/lib/organ';
+import {filterStructures,organById,organParts,organs,statusColor,statusLabel,structureSearchText,type OrganId,type OrganStatus,type Signal} from '@/lib/organ';
 type AtlasFile={system:string;url:string;bytes:number};
 type AtlasPart={name:string;system:string;bounds:[[number,number,number],[number,number,number]];positions:number;normals:number;indices:number;vertexCount:number;indexCount:number};
 type AtlasCatalog={parts:AtlasPart[];files:AtlasFile[]};
 type Morph={bulk:number;posture:number;muscle:number;knee:number};
-type Tone={status:OrganStatus;score?:number};
+type Tone={status:OrganStatus;score?:number;freshness?:number};
 type Props={showTags:boolean;visible:string[];selected:string;part:string;covered:string[];explode:number;rotate:boolean;view:string;sex:'male'|'female';organ:string;tones:Record<string,Tone>;signals:Signal[];morph:Morph;partsHidden:string[];hoverPart:string;onPinPart:(id:string)=>void;onHoverPart:(id:string)=>void;onSelect:(system:string,name?:string)=>void;onOrgan:(organ:string)=>void;onReveal:(system:string)=>void;onSignal:(metric:string)=>void};
 type GroupSample={mesh:THREE.Mesh;center:THREE.Vector3;radius:number};
 type GroupAcc={sum:THREE.Vector3;offset:THREE.Vector3;n:number;radius:number;samples:GroupSample[];anchor?:GroupSample};
@@ -23,15 +25,17 @@ export default function Body(props:Props){
  const structureEls=useRef(new Map<string,HTMLButtonElement>());
  const labelEls=useRef(new Map<string,HTMLElement>()),lineEls=useRef(new Map<string,SVGLineElement>()),emptyEl=useRef<HTMLDivElement>(null),labelHover=useRef(new Set<string>()),partLabelEl=useRef<HTMLDivElement>(null),partLineEl=useRef<SVGLineElement>(null),hoverLabelEl=useRef<HTMLDivElement>(null),hoverLineEl=useRef<SVGLineElement>(null);
  const [status,setStatus]=useState('Loading anatomy...'),[failed,setFailed]=useState(false),[progress,setProgress]=useState(0),[retry,setRetry]=useState(0);
- const [structures,setStructures]=useState<{id:string;name:string;system:string}[]>([]),[query,setQuery]=useState(''),[selectedId,setSelectedId]=useState(''),[finderOpen,setFinderOpen]=useState(false);
+ const [structures,setStructures]=useState<{id:string;name:string;system:string;searchText:string}[]>([]),[query,setQuery]=useState(''),[selectedId,setSelectedId]=useState(''),[finderOpen,setFinderOpen]=useState(false);
  const selectStructure=useRef<(id:string)=>void>(()=>{});
+ const finderRef=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(!finderOpen)return;const onDown=(e:PointerEvent)=>{if(finderRef.current&&!finderRef.current.contains(e.target as Node))setFinderOpen(false)};document.addEventListener('pointerdown',onDown);return()=>document.removeEventListener('pointerdown',onDown)},[finderOpen]);
  useEffect(()=>{api.current?.update()},[props.visible,props.selected,props.part,props.explode,props.covered,props.organ,props.sex,props.tones,props.signals,props.partsHidden,props.hoverPart]);
  useEffect(()=>{api.current?.camera(props.view)},[props.view]);
  useEffect(()=>{api.current?.focus(props.organ)},[props.organ]);
  useEffect(()=>{
   const el=host.current!;let disposed=false,frame=0;const abort=new AbortController();let renderer:THREE.WebGLRenderer;
   try{renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});if(!renderer.getContext())throw Error('WebGL is unavailable in this browser');}catch{queueMicrotask(()=>{if(!disposed){setFailed(true);setStatus('3D unavailable in this browser. Explore every system with the controls.')}});return()=>{disposed=true};}
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setClearColor(0x000000,0);el.insertBefore(renderer.domElement,el.firstChild);renderer.domElement.setAttribute('aria-label','3D anatomy. Drag to orbit, right-drag or two-finger drag to pan, pinch or scroll to zoom. Tap a structure to inspect it.');
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setClearColor(0x000000,0);el.insertBefore(renderer.domElement,el.firstChild);renderer.domElement.setAttribute('aria-label','3D anatomy. Drag to orbit, right-drag or two-finger drag to pan, pinch or scroll to zoom. Tap a structure to inspect it.');
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,.01,100);camera.position.set(.34,.94,3.4);
   const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,.85,0);controls.enableDamping=true;controls.minDistance=.35;controls.maxDistance=5;controls.enablePan=true;controls.screenSpacePanning=true;controls.panSpeed=.8;controls.autoRotateSpeed=.55;
   scene.add(new THREE.HemisphereLight(0xffffff,0xa7a29a,2.6));const light=new THREE.DirectionalLight(0xfff8ed,2.6);light.position.set(2,3,4);scene.add(light);scene.add(light.target);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;light.shadow.mapSize.set(1024,1024);light.shadow.bias=-.00001;light.shadow.normalBias=.00015;const rim=new THREE.DirectionalLight(0xe1efff,1.5);rim.position.set(-2,1,-2);scene.add(rim);
@@ -87,37 +91,21 @@ export default function Body(props:Props){
    return mat;
   };
   // Reference organs keep their original coordinates: camera, raycast and annotations agree.
-  // PBR tissue detail is object-space, so it stays attached while orbiting without UV seams.
+  // PBR tissue detail uses MeshPhysicalMaterial + freshness-scaled emissive + procedural fallback.
   const physicalMats=new Map<string,THREE.MeshPhysicalMaterial>();
-  const tissueColors:Record<string,string>={heart:'#943f43',lungs:'#bd7e80',brain:'#c3a59a',liver:'#743b39',pancreas:'#cb9b78',stomach:'#c88c85',intestines:'#c68e88',kidneys:'#914c49',bladder:'#bd927d',glands:'#b7876b',eyes:'#dbd9cc',bones:'#d8c7a8',muscles:'#a95a51'};
-  const organPhysical=(organ:string,_toneStatus:OrganStatus,system:string,hovered:boolean):THREE.MeshPhysicalMaterial=>{
-   const key=organ+'|'+system+(hovered?'|h':'');let mat=physicalMats.get(key);
+  const organPhysical=(organ:string,_toneStatus:OrganStatus,system:string,hovered:boolean,freshness?:number):THREE.MeshPhysicalMaterial=>{
+   const fBucket=freshness===undefined?'na':Math.round(freshness*4);
+   const key=organ+'|'+system+(hovered?'|h':'')+'|'+fBucket;let mat=physicalMats.get(key);
    if(!mat){
-    const vessel=system==='arterial'||system==='venous';
-    mat=new THREE.MeshPhysicalMaterial({color:system==='arterial'?'#a64742':system==='venous'?'#596e91':tissueColors[organ],roughness:vessel?.39:.47,metalness:0,clearcoat:.28,clearcoatRoughness:.3,sheen:.22,sheenColor:new THREE.Color('#e7afa2'),side:THREE.DoubleSide,envMapIntensity:.65});
-    mat.onBeforeCompile=shader=>{
-     shader.vertexShader='varying vec3 vTissuePosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTissuePosition=position;');
-     shader.fragmentShader=`varying vec3 vTissuePosition;
-      float tissueHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
-      float tissueNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(tissueHash(i),tissueHash(i+vec3(1,0,0)),f.x),mix(tissueHash(i+vec3(0,1,0)),tissueHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(tissueHash(i+vec3(0,0,1)),tissueHash(i+vec3(1,0,1)),f.x),mix(tissueHash(i+vec3(0,1,1)),tissueHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-     `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      float grain=tissueNoise(vTissuePosition*380.0);
-      float mottling=tissueNoise(vTissuePosition*65.0);
-      diffuseColor.rgb*=.84+.22*mottling+.08*grain;`)
-      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-vec3 tissueDx=dFdx(vViewPosition),tissueDy=dFdy(vViewPosition);
-vec3 tissueR1=cross(tissueDy,normal),tissueR2=cross(normal,tissueDx);
-float tissueDet=dot(tissueDx,tissueR1);
-vec3 tissueGrad=sign(tissueDet)*(dFdx(grain)*tissueR1+dFdy(grain)*tissueR2)*.000035;
-normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(grain-.5)*.12,.25,.8);');
-    };
-    mat.customProgramCacheKey=()=>'dialens-tissue-v2';
-    mat.emissive=new THREE.Color('#568e87');mat.emissiveIntensity=hovered?.12:0;
+    mat=createOrganPhysicalMaterial({organ,system,hovered,freshness});
     physicalMats.set(key,mat);materials.push(mat);
    }
    return mat;
   };
+  const soloOverrides=new THREE.Group();scene.add(soloOverrides);
+  const soloCache=new Map<string,THREE.Group>();
+  let soloAbort:AbortController|null=null;
+  let activeSoloOrgan='';
   const beacons=new THREE.Group();beacons.renderOrder=999;scene.add(beacons);
   const beaconGeo=new THREE.SphereGeometry(1,14,14),ringGeo=new THREE.TorusGeometry(2,.16,8,40);geometries.push(beaconGeo,ringGeo);
   const beaconMats=new Map<string,THREE.MeshBasicMaterial>();
@@ -127,7 +115,7 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
   const highlightMats=new Map<string,THREE.MeshStandardMaterial>();
   const highlightMaterial=(system:string):THREE.MeshStandardMaterial=>{const key=system+(live.current.organ?'|solo':'|body');let mat=highlightMats.get(key);if(!mat){mat=new THREE.MeshStandardMaterial({color:'#ff2fd6',emissive:'#ff1ad9',emissiveIntensity:.9,roughness:.3,side:THREE.DoubleSide});if(!live.current.organ)patch(mat);highlightMats.set(key,mat);materials.push(mat)}return mat};
   const localHighlightMats=new Map<string,THREE.MeshStandardMaterial>();
-  const localHighlightMaterial=(system:string,center:THREE.Vector3,radius:number):THREE.MeshStandardMaterial=>{const key=system+(live.current.organ?'|solo':'|body');let mat=localHighlightMats.get(key) as THREE.MeshStandardMaterial&{userData:{selectCenter?:THREE.Vector3;selectRadius?:{value:number}}};if(!mat){mat=new THREE.MeshStandardMaterial({color:systems.find(s=>s.id===system)?.color||'#bbcaca',roughness:.48,metalness:0,side:THREE.DoubleSide});const selectCenter=new THREE.Vector3(),selectRadius={value:radius};mat.userData.selectCenter=selectCenter;mat.userData.selectRadius=selectRadius;mat.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms);shader.uniforms.uSelectCenter={value:selectCenter};shader.uniforms.uSelectRadius=selectRadius;shader.vertexShader='uniform float uBulk,uPosture,uMuscle,uKnee,uFeminine;\nvarying vec3 vSelectPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>',`vec3 transformed=vec3(position);
+  const localHighlightMaterial=(system:string,center:THREE.Vector3,radius:number):THREE.MeshStandardMaterial=>{const isSolo=!!live.current.organ;const key=system+(isSolo?'|solo':'|body');let mat=localHighlightMats.get(key) as THREE.MeshStandardMaterial&{userData:{selectCenter?:THREE.Vector3;selectRadius?:{value:number}}};if(!mat){mat=new THREE.MeshStandardMaterial({color:systems.find(s=>s.id===system)?.color||'#bbcaca',roughness:.48,metalness:0,side:THREE.DoubleSide});const selectCenter=new THREE.Vector3(),selectRadius={value:radius};mat.userData.selectCenter=selectCenter;mat.userData.selectRadius=selectRadius;mat.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms);shader.uniforms.uSelectCenter={value:selectCenter};shader.uniforms.uSelectRadius=selectRadius;const vertPrefix='uniform float uBulk,uPosture,uMuscle,uKnee,uFeminine;\nvarying vec3 vSelectPosition;\n';shader.vertexShader=isSolo?(vertPrefix+shader.vertexShader.replace('#include <begin_vertex>','vec3 transformed=vec3(position);\nvSelectPosition=position;')):(vertPrefix+shader.vertexShader.replace('#include <begin_vertex>',`vec3 transformed=vec3(position);
     vSelectPosition=position;
     float by=transformed.y;
     float shoulder=smoothstep(1.30,1.45,by)*(1.0-smoothstep(1.55,1.72,by));
@@ -156,10 +144,10 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
     transformed.y+=uKnee*.05*lowerleg*lowerleg;
     float limb=smoothstep(.35,.55,by)*(1.0-smoothstep(1.45,1.6,by));
     float thick=1.0+(uMuscle-.5)*.17*limb;
-    transformed.x*=thick;transformed.z*=thick;`);shader.fragmentShader='uniform vec3 uSelectCenter;uniform float uSelectRadius;varying vec3 vSelectPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    transformed.x*=thick;transformed.z*=thick;`));shader.fragmentShader='uniform vec3 uSelectCenter;uniform float uSelectRadius;varying vec3 vSelectPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       float selectFalloff=1.0-smoothstep(uSelectRadius*.42,uSelectRadius,distance(vSelectPosition,uSelectCenter));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.0,.08,.84),selectFalloff*.95);`)
-      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.0,.02,.82)*selectFalloff*.9;');};mat.customProgramCacheKey=()=>`dialens-local-select-${live.current.organ?'solo':'body'}`;localHighlightMats.set(key,mat);materials.push(mat)}mat.userData.selectCenter?.copy(center);if(mat.userData.selectRadius)mat.userData.selectRadius.value=radius;return mat};
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.0,.02,.82)*selectFalloff*.9;');};mat.customProgramCacheKey=()=>`dialens-local-select-${isSolo?'solo':'body'}`;localHighlightMats.set(key,mat);materials.push(mat)}mat.userData.selectCenter?.copy(center);if(mat.userData.selectRadius)mat.userData.selectRadius.value=radius;return mat};
   const hoverMats=new Map<string,THREE.MeshStandardMaterial>();
   const hoverMaterial=(system:string):THREE.MeshStandardMaterial=>{const key=system+(live.current.organ?'|solo':'|body');let mat=hoverMats.get(key);if(!mat){mat=new THREE.MeshStandardMaterial({color:'#ff8ae6',emissive:'#ff1ad9',emissiveIntensity:.22,roughness:.4,side:THREE.DoubleSide});if(!live.current.organ)patch(mat);hoverMats.set(key,mat);materials.push(mat)}return mat};
   // Selection silhouette: the marked piece's back faces pushed out along its own volume,
@@ -179,8 +167,16 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
   const markerRing=new THREE.Mesh(ringGeo,markerRingMat);markerRing.scale.setScalar(.014);markerRing.renderOrder=1001;
   marker.add(markerDot,markerRing);
   const pieceCenters=new Map<THREE.Mesh,THREE.Vector3>();let markedMesh:THREE.Mesh|undefined,markedName='',markedAnchor:{name:string;mesh:THREE.Mesh;local:THREE.Vector3}|undefined,hoverMesh:THREE.Mesh|undefined;
-  const markedRadius=(mesh:THREE.Mesh)=>localizedSelectionRadius(String(mesh.userData.system),mesh.geometry.boundingSphere?.radius||0);
-  const selectedMaterial=(mesh:THREE.Mesh,system:string)=>{const radius=!live.current.organ?markedRadius(mesh):0;return radius&&markedAnchor?.mesh===mesh?localHighlightMaterial(system,markedAnchor.local,radius):highlightMaterial(system)};
+  const markedRadius=(mesh:THREE.Mesh)=>{
+   const r=mesh.geometry.boundingSphere?.radius||0;
+   if(live.current.organ){
+    const ws=mesh.getWorldScale(new THREE.Vector3());
+    const worldR=r*Math.max(ws.x,ws.y,ws.z);
+    return worldR>0.03?r*0.28:0;
+   }
+   return localizedSelectionRadius(String(mesh.userData.system),r);
+  };
+  const selectedMaterial=(mesh:THREE.Mesh,system:string)=>{const radius=markedRadius(mesh);return radius&&markedAnchor?.mesh===mesh?localHighlightMaterial(system,markedAnchor.local,radius):highlightMaterial(system)};
   const beaconByMetric=new Map<string,THREE.Group>();let beaconKey='';
   let structureKey='';
   const rebuildBeacons=()=>{
@@ -190,7 +186,7 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
    signals.forEach((s)=>{
     const context=(organContexts[id as OrganId]||[]).find(c=>c.metrics.includes(s.metric));
     const anchor=context?.parts?.map(part=>groupAcc.get(id+':'+part)).find(Boolean);
-    const g=new THREE.Group();g.position.copy(anchor?anchor.sum.clone().addScaledVector(anchor.offset,live.current.explode*.003).divideScalar(anchor.n):info.center);
+    const g=new THREE.Group();g.position.copy(anchor?anchor.sum.clone().addScaledVector(anchor.offset,live.current.explode/100).divideScalar(anchor.n):info.center);
     const dot=new THREE.Mesh(beaconGeo,beaconMat(s.status,false));dot.renderOrder=1000;
     const ring=new THREE.Mesh(ringGeo,beaconMat(s.status,true));ring.renderOrder=1000;
     g.add(dot,ring);g.userData={metric:s.metric};beacons.add(g);beaconByMetric.set(s.metric,g);
@@ -198,28 +194,104 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
   };
   const update=()=>{
    const focusId=live.current.organ;
+   if(live.current.sex==='female'&&live.current.selected==='reproductive'){
+    queueMicrotask(()=>{if(live.current.sex==='female'&&live.current.selected==='reproductive')live.current.onSelect('','')});
+   }
    (scene.children.find(c=>c instanceof THREE.HemisphereLight) as THREE.HemisphereLight).intensity=focusId?.8:2.6;light.intensity=focusId?1.8:2.6;rim.intensity=focusId?1.1:1.5;
    light.castShadow=!!focusId;const focusSpace=organSpace.get(focusId);if(focusSpace){const radius=focusSpace.radius*1.25;light.target.position.copy(focusSpace.center);Object.assign(light.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:.1,far:10});light.shadow.camera.updateProjectionMatrix()}else light.target.position.set(0,0,0);
    const focusTone=focusId?live.current.tones[focusId]:undefined;
    const markedName=live.current.part?String(live.current.part):'';
+   if(focusId&&focusId!==activeSoloOrgan){
+    activeSoloOrgan=focusId;
+    soloAbort?.abort();
+    soloAbort=new AbortController();
+    const sig=soloAbort.signal;
+    if(!soloCache.has(focusId)){
+     void loadOrganGlb(focusId as OrganId,{signal:sig}).then(asset=>{
+      if(!asset||disposed||sig.aborted)return;
+      const wrapper=new THREE.Group();
+      const space=organSpace.get(focusId);
+      if(space){
+       const box=new THREE.Box3().setFromObject(asset.scene);
+       const size=box.getSize(new THREE.Vector3());
+       const r=Math.max(1e-4,size.length()/2);
+       const scale=space.radius/r;
+       asset.scene.scale.setScalar(scale);
+       const scaledCenter=new THREE.Box3().setFromObject(asset.scene).getCenter(new THREE.Vector3());
+       asset.scene.position.sub(scaledCenter);
+       wrapper.position.copy(space.center);
+      }
+      const sys=organById(focusId)?.system||'cardiac';
+      const partDefs=organParts[focusId as OrganId]||[];
+      asset.scene.traverse(obj=>{
+       const mesh=obj as THREE.Mesh;
+       if(!mesh.isMesh)return;
+       const cleanName=(mesh.name||`${organById(focusId)?.name||focusId} structure`).replace(/\.\d+$/,'').replace(/_/g,' ').trim();
+       mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;
+       const isArtery=/artery|aorta|coronary|circumflex/i.test(cleanName);
+       const isVein=/vein|vena cava|sinus/i.test(cleanName);
+       const meshSys=isArtery?'arterial':isVein?'venous':sys;
+       if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
+       const bCenter=mesh.geometry.boundingSphere?mesh.geometry.boundingSphere.center.clone():new THREE.Vector3();
+       mesh.userData={system:meshSys,name:cleanName,organ:focusId,basePos:mesh.position.clone(),explodeDir:bCenter.clone()};
+       pieceCenters.set(mesh,bCenter);
+       meshOrgan.set(mesh,focusId);
+       picks.push(mesh);
+       let matched=partDefs.filter(gp=>gp.match.test(cleanName)).map(gp=>gp.id);
+       if(!matched.length&&focusId==='heart'){
+        if(/coronary|interventricular artery|circumflex|marginal artery/i.test(cleanName))matched=['coronary'];
+        else if(/cardiac vein|coronary sinus|great cardiac|middle cardiac|small cardiac/i.test(cleanName))matched=['veins'];
+        else if(/valve|cusp|leaflet|papillary|chordae/i.test(cleanName))matched=['valves'];
+        else matched=['chambers'];
+       }
+       if(matched.length)partOf.set(mesh,matched);
+      });
+      wrapper.add(asset.scene);
+      soloCache.set(focusId,wrapper);
+      if(live.current.organ===focusId)update();
+     }).catch(()=>{});
+    }
+   }else if(!focusId){
+    activeSoloOrgan='';
+    soloAbort?.abort();
+   }
+   const soloOverrideGroup=focusId?soloCache.get(focusId):undefined;
+   soloOverrides.clear();
+   if(soloOverrideGroup){
+    soloOverrides.add(soloOverrideGroup);
+    soloOverrideGroup.traverse(obj=>{
+     const mesh=obj as THREE.Mesh;
+     if(!mesh.isMesh)return;
+     const sys=String(mesh.userData.system||'cardiac');
+     const pIds=partOf.get(mesh)||[];
+     const basePos=mesh.userData.basePos as THREE.Vector3|undefined;
+     const explodeDir=mesh.userData.explodeDir as THREE.Vector3|undefined;
+     if(basePos&&explodeDir)mesh.position.copy(basePos).addScaledVector(explodeDir,live.current.explode/100);
+     mesh.visible=!pIds.some(gid=>live.current.partsHidden.includes(gid));
+     const hovered=!markedName&&!!live.current.hoverPart&&pIds.includes(live.current.hoverPart);
+     if(markedName&&mesh===markedMesh)mesh.material=selectedMaterial(mesh,sys);
+     else if(mesh===hoverMesh)mesh.material=organPhysical(focusId,focusTone?.status||'unknown',sys,true,focusTone?.freshness)||hoverMaterial(sys);
+     else mesh.material=organPhysical(focusId,focusTone?.status||'unknown',sys,hovered,focusTone?.freshness);
+    });
+   }
    for(const [id,group] of groups){
     const maleVisible=id!=='reproductive'||live.current.sex==='male';
     const base=baseMaterials.get(id);
     if(focusId){
-     // Standalone organ view: only this organ's pieces, across every system they span.
+     // Standalone organ view: use soloOverrides GLB if ready, else BodyParts3D pieces.
      let has=false;for(const c of group.children)if(meshOrgan.get(c as THREE.Mesh)===focusId){has=true;break}
-     group.visible=has;
+     group.visible=has&&!soloOverrideGroup;
      if(base){base.opacity=1;base.transparent=false;base.depthWrite=true;base.emissive.set('#000000');base.emissiveIntensity=0}
      group.children.forEach(child=>{
       const mesh=child as THREE.Mesh;
-      mesh.position.copy(mesh.userData.offset).multiplyScalar(live.current.explode*.003);
+      mesh.position.copy(mesh.userData.offset).multiplyScalar(live.current.explode/100);
       const mine=meshOrgan.get(mesh)===focusId,groups=partOf.get(mesh)||[];mesh.castShadow=mine;mesh.receiveShadow=mine;
       mesh.visible=mine&&!groups.some(gid=>live.current.partsHidden.includes(gid));
       if(!mine){mesh.material=base!;return}
       const hovered=!!live.current.hoverPart&&groups.includes(live.current.hoverPart);
-      mesh.material=(organPhysical(focusId,focusTone?.status||'unknown',id,hovered)||organMaterial(focusId,focusTone?.status||'unknown',id,true))!;
+      mesh.material=(organPhysical(focusId,focusTone?.status||'unknown',id,hovered,focusTone?.freshness)||organMaterial(focusId,focusTone?.status||'unknown',id,true))!;
       if(markedName&&mesh===markedMesh)mesh.material=selectedMaterial(mesh,id);
-      else if(mesh===hoverMesh)mesh.material=organPhysical(focusId,focusTone?.status||'unknown',id,true)||hoverMaterial(id);
+      else if(mesh===hoverMesh)mesh.material=organPhysical(focusId,focusTone?.status||'unknown',id,true,focusTone?.freshness)||hoverMaterial(id);
      });
     }else{
      group.visible=live.current.visible.includes(id)&&maleVisible;
@@ -240,10 +312,14 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
    }
    // The finder offers every modeled piece; tagging a hidden one reveals its system or organ.
    const nextKey=picks.map(m=>m.uuid).join('|');
-   if(nextKey!==structureKey){structureKey=nextKey;setStructures(picks.map(m=>({id:m.uuid,name:String(m.userData.name),system:String(m.userData.system)})))}
+   if(nextKey!==structureKey){structureKey=nextKey;setStructures(picks.map(m=>{const name=String(m.userData.name),system=String(m.userData.system);return {id:m.uuid,name,system,searchText:structureSearchText(name,system)}}))}
    const key=live.current.organ+'|'+live.current.explode+'|'+live.current.signals.map(s=>s.metric+s.status).join(',');
    if(key!==beaconKey||(live.current.signals.length&&!beaconByMetric.size&&organSpace.has(live.current.organ))){beaconKey=key;rebuildBeacons()}
+   scheduleDraw();
   };
+  let last=0,lastIdle=0;
+  const scheduleDraw=()=>{if(!disposed&&!frame)frame=requestAnimationFrame(t=>draw(t))};
+  controls.addEventListener('change',scheduleDraw);
   let desiredFocus=live.current.organ,appliedFocus:string|null=null,hadFocus=false,fly:{fromP:THREE.Vector3;fromT:THREE.Vector3;toP:THREE.Vector3;toT:THREE.Vector3;start:number;dur:number}|null=null;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const applyFocus=()=>{
@@ -253,27 +329,31 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
    appliedFocus=desiredFocus;
    controls.autoRotate=false;controls.enableDamping=false;controls.update();
    if(!info){
-    controls.minDistance=.35;
-    if(hadFocus){hadFocus=false;fly={fromP:camera.position.clone(),fromT:controls.target.clone(),toP:new THREE.Vector3(Math.sin(.22)*fullBodyCameraDistance(camera.fov,camera.aspect),.865,Math.cos(.22)*fullBodyCameraDistance(camera.fov,camera.aspect)),toT:new THREE.Vector3(0,.865,0),start:performance.now(),dur:reduced.matches?0:600}}
+    controls.minDistance=.35;controls.maxDistance=Math.max(8,fullBodyCameraDistance(camera.fov,camera.aspect)*2);camera.near=.01;camera.updateProjectionMatrix();
+    if(hadFocus){hadFocus=false;fly={fromP:camera.position.clone(),fromT:controls.target.clone(),toP:new THREE.Vector3(Math.sin(.22)*fullBodyCameraDistance(camera.fov,camera.aspect),.865,Math.cos(.22)*fullBodyCameraDistance(camera.fov,camera.aspect)),toT:new THREE.Vector3(0,.865,0),start:performance.now(),dur:reduced.matches?0:600};scheduleDraw()}
     return;
    }
-   hadFocus=true;controls.minDistance=.05;
    const dist=organCameraDistance(info.radius,camera.fov,camera.aspect);
+   hadFocus=true;controls.minDistance=Math.max(.08,info.radius*.85);controls.maxDistance=Math.max(dist*4,info.radius*6);camera.near=.005;camera.updateProjectionMatrix();
    const dir=camera.position.clone().sub(controls.target).normalize();
    fly={fromP:camera.position.clone(),fromT:controls.target.clone(),toP:info.center.clone().add(dir.multiplyScalar(dist)),toT:info.center.clone(),start:performance.now(),dur:reduced.matches?0:700};
+   scheduleDraw();
   };
   const resetCamera=(view:string)=>{
-   fly=null;controls.enabled=true;controls.autoRotate=false;controls.enableDamping=false;controls.update();
+   controls.enabled=true;controls.autoRotate=false;controls.enableDamping=false;controls.update();
    const v=view.split(':')[0],a=v==='side'?Math.PI/2:v==='back'?Math.PI:v==='front'?0:.22;
    const info=live.current.organ?organSpace.get(live.current.organ):undefined;
    const distance=info?organCameraDistance(info.radius,camera.fov,camera.aspect):fullBodyCameraDistance(camera.fov,camera.aspect);
    const target=info?.center||new THREE.Vector3(0,.865,0);
-   controls.minDistance=info?.05:.35;controls.maxDistance=Math.max(8,distance*2);
-   controls.target.copy(target);camera.position.set(target.x+Math.sin(a)*distance,target.y,target.z+Math.cos(a)*distance);controls.update();
+   controls.minDistance=info?Math.max(.08,info.radius*.85):.35;controls.maxDistance=info?Math.max(distance*4,info.radius*6):Math.max(8,distance*2);camera.near=info?.005:.01;camera.updateProjectionMatrix();
+   const toT=target.clone(),toP=new THREE.Vector3(target.x+Math.sin(a)*distance,target.y,target.z+Math.cos(a)*distance);
+   if(reduced.matches){fly=null;controls.target.copy(toT);camera.position.copy(toP);controls.update()}
+   else{fly={fromP:camera.position.clone(),fromT:controls.target.clone(),toP,toT,start:performance.now(),dur:600}}
    desiredFocus=live.current.organ;appliedFocus=desiredFocus;hadFocus=!!desiredFocus;
+   scheduleDraw();
   };
-  api.current={update,camera:resetCamera,focus:(id)=>{desiredFocus=id;applyFocus()}};
-  const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);const changed=Math.abs(camera.aspect-w/h)>.01;camera.aspect=w/h;camera.updateProjectionMatrix();if(changed){if(live.current.organ){appliedFocus=null;desiredFocus=live.current.organ;applyFocus()}else resetCamera(live.current.view)}};
+  api.current={update,camera:resetCamera,focus:(id)=>{desiredFocus=id;applyFocus();scheduleDraw()}};
+  const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);const changed=Math.abs(camera.aspect-w/h)>.01;camera.aspect=w/h;camera.updateProjectionMatrix();if(changed){if(live.current.organ){appliedFocus=null;desiredFocus=live.current.organ;applyFocus()}else resetCamera(live.current.view)}scheduleDraw()};
   const observer=new ResizeObserver(resize);observer.observe(el);resize();
   const connectLine=(line:SVGLineElement,label:HTMLElement,sx:number,sy:number)=>{
    const base=el.getBoundingClientRect(),rect=label.getBoundingClientRect();
@@ -305,16 +385,43 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
    sample.mesh.updateWorldMatrix(true,false);
    return sample.mesh.localToWorld(live.current.organ?sample.center.clone():morphedAnchor(sample.center));
   };
-  let last=0;const draw=(time:number)=>{frame=requestAnimationFrame(draw);if(document.hidden)return;const delta=Math.min((time-last)/1000,.05);last=time;
+  const draw=(time:number)=>{frame=0;if(document.hidden)return;
+   const delta=Math.min((time-last)/1000,.05);last=time;
    const k=reduced.matches?1:1-Math.exp(-8*delta);
    const m=live.current.morph;
-   uniforms.uBulk.value+=(m.bulk-uniforms.uBulk.value)*k;uniforms.uPosture.value+=(m.posture-uniforms.uPosture.value)*k;uniforms.uMuscle.value+=(m.muscle-uniforms.uMuscle.value)*k;uniforms.uKnee.value+=(m.knee-uniforms.uKnee.value)*k;
-   const fem=live.current.sex==='female'?1:0;uniforms.uFeminine.value+=(fem-uniforms.uFeminine.value)*k;
+   const dBulk=m.bulk-uniforms.uBulk.value,dPosture=m.posture-uniforms.uPosture.value,dMuscle=m.muscle-uniforms.uMuscle.value,dKnee=m.knee-uniforms.uKnee.value;
+   uniforms.uBulk.value+=dBulk*k;uniforms.uPosture.value+=dPosture*k;uniforms.uMuscle.value+=dMuscle*k;uniforms.uKnee.value+=dKnee*k;
+   const fem=live.current.sex==='female'?1:0,dFem=fem-uniforms.uFeminine.value;uniforms.uFeminine.value+=dFem*k;
+   const morphSettling=!reduced.matches&&(Math.abs(dBulk)+Math.abs(dPosture)+Math.abs(dMuscle)+Math.abs(dKnee)+Math.abs(dFem))>0.0005;
    if(fly){const t=fly.dur?Math.min(1,(performance.now()-fly.start)/fly.dur):1;const e=1-Math.pow(1-t,3);camera.position.lerpVectors(fly.fromP,fly.toP,e);controls.target.lerpVectors(fly.fromT,fly.toT,e);controls.enabled=false;if(t>=1){fly=null;controls.enabled=true}}
-   controls.autoRotate=live.current.rotate&&!reduced.matches&&!fly&&!live.current.hoverPart&&!labelHover.current.size;controls.enableDamping=!fly&&!reduced.matches;if(!fly)controls.update();
+   if(live.current.organ&&soloOverrides.children.length){
+    const soloRoot=soloOverrides.children[0];
+    updateOrganPulse(soloRoot,live.current.organ as OrganId,time/1000,reduced.matches);
+    const space=organSpace.get(live.current.organ);
+    const zoomRatio=camera.position.distanceTo(controls.target)/(space?.radius||0.1);
+    const lodTier=zoomRatio<=1.2?2:zoomRatio<=2.2?1:0;
+    soloRoot.traverse(obj=>{
+     const tier=(obj.userData as {lodTier?:number}).lodTier;
+     if(typeof tier==='number')obj.visible=lodTier>=tier;
+    });
+   }else if(live.current.organ){
+    const space=organSpace.get(live.current.organ);
+    if(space){
+     const proxy=new THREE.Object3D();
+     updateOrganPulse(proxy,live.current.organ as OrganId,time/1000,reduced.matches);
+     for(const g of groups.values()){
+      if(!g.visible){g.scale.setScalar(1);g.position.set(0,0,0);continue}
+      g.scale.copy(proxy.scale);
+      g.position.set(space.center.x*(1-proxy.scale.x),space.center.y*(1-proxy.scale.y),space.center.z*(1-proxy.scale.z));
+     }
+    }
+   }else{
+    for(const g of groups.values()){if(g.scale.x!==1||g.position.x!==0){g.scale.setScalar(1);g.position.set(0,0,0)}}
+   }
+   controls.autoRotate=live.current.rotate&&!reduced.matches&&!fly&&!live.current.hoverPart&&!labelHover.current.size;controls.enableDamping=!fly&&!reduced.matches;const controlsMoved=!fly&&controls.update();
    const w=el.clientWidth,h=el.clientHeight,v=new THREE.Vector3();
    const partName=live.current.part?String(live.current.part):'';
-   if(partName!==markedName){markedName=partName;if(markedAnchor?.name!==partName)markedAnchor=undefined;markedMesh=markedAnchor?.mesh||(partName?picks.find(p=>p.userData.name===partName):undefined)}
+   if(partName!==markedName){markedName=partName;if(markedAnchor?.name!==partName)markedAnchor=undefined;markedMesh=markedAnchor?.mesh||(partName?(pickableMeshes(picks,true).find(p=>p.userData.name===partName)||picks.find(p=>p.userData.name===partName)):undefined);update()}
    // The selection breathes: a slow emissive pulse keeps the tagged piece unmistakable.
    const breathe=reduced.matches?1:.62+.38*Math.sin(time*.005);
    for(const mat of highlightMats.values())mat.emissiveIntensity=Math.max(.18,breathe);
@@ -342,8 +449,20 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
     markerRing.lookAt(camera.position);
     marker.getWorldPosition(v);v.project(camera);
     const on=v.z<1&&Math.abs(v.x)<1.15&&Math.abs(v.y)<1.15;
-    if(on){const sx=(v.x*.5+.5)*w,sy=(-v.y*.5+.5)*h,dir=sx>=w/2?1:-1,ox=100;
-     if(partLabel){partLabel.style.display='flex';const width=partLabel.offsetWidth,x=Math.max(35,Math.min(w-width-35,dir>0?sx+ox:sx-ox-width));partLabel.style.transform=`translate(${x}px,${Math.max(25,Math.min(h-25,sy-28))}px) translateY(-50%)`}
+    if(on){const sx=(v.x*.5+.5)*w,sy=(-v.y*.5+.5)*h,dir=sx>=w/2?1:-1,ox=80;
+     if(partLabel){
+      partLabel.style.display='flex';
+      const width=partLabel.offsetWidth||180;
+      const minX=w>=760?270:16,maxX=Math.max(minX,w-(w>=760?340:16)-width);
+      let x=Math.max(minX,Math.min(maxX,dir>0?sx+ox:sx-ox-width));
+      let y=Math.max(150,Math.min(h-180,sy-28));
+      // Avoid overlapping the bottom-left StructureDetail card (left: max(270, 24vw), top: 380, width: 220)
+      if(w>=760&&y>330&&x<Math.max(270,w*.24)+235){
+       const altX=Math.min(maxX,Math.max(270,w*.24)+245);
+       if(altX+width<=w-330)x=altX;else y=Math.min(y,325);
+      }
+      partLabel.style.transform=`translate(${x}px,${y}px) translateY(-50%)`;
+     }
      if(partLine&&partLabel)connectLine(partLine,partLabel,sx,sy)
     }else{if(partLabel)partLabel.style.display='none';if(partLine)partLine.style.display='none'}
     }else{marker.visible=false;if(partLabel)partLabel.style.display='none';if(partLine)partLine.style.display='none'}
@@ -396,8 +515,14 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
      if(v.z<1){const sx=(v.x*.5+.5)*w,sy=(-v.y*.5+.5)*h;emptyEl.current.style.display='block';emptyEl.current.style.transform=`translate(${sx}px,${sy}px) translate(-50%,-50%)`}else emptyEl.current.style.display='none';
     }else emptyEl.current.style.display='none';
    }
-   beacons.visible=live.current.showTags;marker.visible=marker.visible&&live.current.showTags;
-   renderer.render(scene,camera)};frame=requestAnimationFrame(draw);
+   beacons.visible=live.current.showTags;
+   renderer.render(scene,camera);
+   const organPulsing=!reduced.matches&&(live.current.organ==='heart'||live.current.organ==='lungs');
+   const activeMotion=!!fly||controls.autoRotate||controlsMoved||morphSettling;
+   const slowPulse=!reduced.matches&&(organPulsing||!!partName);
+   if(activeMotion){scheduleDraw()}
+   else if(slowPulse&&(time-lastIdle>=40||lastIdle===0)){lastIdle=time;setTimeout(()=>{if(!disposed)scheduleDraw()},40)}
+  };scheduleDraw();
   const picker=createAnatomyPicker(renderer,patch);let start=[0,0],lastHover=0;
   const cast=(e:PointerEvent)=>{const r=renderer.domElement.getBoundingClientRect(),all=pickableMeshes(picks,true);
    const pick=(meshes:THREE.Mesh[])=>picker.pick(meshes,camera,e.clientX-r.left,e.clientY-r.top,r.width,r.height,!live.current.organ);
@@ -407,17 +532,17 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
   const select=(mesh:THREE.Mesh,e?:PointerEvent)=>{
    const positions=mesh.geometry.getAttribute('position'),point=new THREE.Vector3(),center=pieceCenters.get(mesh)||new THREE.Vector3(),anchor=center.clone();let nearest=Infinity;
    const rect=renderer.domElement.getBoundingClientRect();
-   for(let i=0;i<positions.count;i++){
+   const step=Math.max(1,Math.floor(positions.count/1200));
+   for(let i=0;i<positions.count;i+=step){
     point.fromBufferAttribute(positions,i);
     let distance=point.distanceToSquared(center);
     if(e){const projected=mesh.localToWorld(live.current.organ?point.clone():morphedAnchor(point)).project(camera);distance=((projected.x*.5+.5)*rect.width-(e.clientX-rect.left))**2+((-projected.y*.5+.5)*rect.height-(e.clientY-rect.top))**2;if(projected.z< -1||projected.z>1)continue;}
     if(distance<nearest){nearest=distance;anchor.copy(point)}
    }
    markedMesh=mesh;markedName=String(mesh.userData.name);markedAnchor={name:markedName,mesh,local:anchor};setSelectedId(mesh.uuid);
+   update();
    live.current.onSelect(String(mesh.userData.system),markedName);
    live.current.onPinPart(live.current.organ?(partOf.get(mesh)||[])[0]||'':'');
-   // Selecting a duplicate-named mesh must also refresh without a React name change.
-   requestAnimationFrame(()=>{if(!disposed)update()});
   };
   selectStructure.current=id=>{const mesh=picks.find(m=>m.uuid===id);if(!mesh)return;
    if(!pickableMeshes([mesh],true).length){
@@ -436,7 +561,8 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
    if(hit!==hoverMesh){hoverMesh=hit;update()}
    if(live.current.organ){const gid=hit?((partOf.get(hit)||[]).find(g=>!live.current.partsHidden.includes(g))||''):'';if(gid!==live.current.hoverPart)live.current.onHoverPart(gid)}
    else if(live.current.hoverPart)live.current.onHoverPart('')};
-  renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointermove',move);
+  const preventDblClick=(e:MouseEvent)=>{e.preventDefault()};
+  renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('dblclick',preventDblClick);
   renderer.domElement.addEventListener('webglcontextlost',(e)=>{e.preventDefault();setStatus('3D paused. Reload to restore, or use the system controls.');setFailed(true)});
   void (async()=>{try{
    const catalog:AtlasCatalog=await fetch('/anatomy/atlas.json',{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(60000)])}).then(r=>{if(!r.ok)throw Error();return r.json()});if(disposed)return;
@@ -462,8 +588,9 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
    // Limit simultaneous decompression on phones; expose the main silhouette first.
    if(files.length)await load(files.shift()!);if(files.length)await load(files.shift()!);await Promise.all([0,1,2].map(async()=>{while(files.length&&!disposed){const f=files.shift();if(f)await load(f)}}));if(!disposed){setProgress(100);setStatus('');update();applyFocus()}
   }catch(e){if(!disposed){setFailed(true);setStatus(`Anatomy could not load · ${e instanceof Error?e.message:'Unknown loader error'}`)}}})();
-  return()=>{disposed=true;abort.abort();cancelAnimationFrame(frame);observer.disconnect();controls.dispose();picker.dispose();selectStructure.current=()=>{};geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());beacons.clear();environment.dispose();renderer.dispose();renderer.domElement.remove();api.current=null};
+  return()=>{disposed=true;abort.abort();soloAbort?.abort();disposeOrganAssets();cancelAnimationFrame(frame);controls.removeEventListener('change',scheduleDraw);observer.disconnect();controls.dispose();picker.dispose();selectStructure.current=()=>{};geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());beacons.clear();environment.dispose();renderer.dispose();renderer.domElement.remove();api.current=null};
  },[retry]);
+  const filteredStructures=filterStructures(structures,query);
   return <div className="body-canvas" data-focused={!!props.organ} data-tags={props.showTags}><div className="anatomy-webgl" ref={host}/>{status&&<div className={'anatomy-loading '+(failed?'failed':'')} role={failed?'alert':'status'}><div><strong>{failed?'Anatomy could not finish loading':'Loading your anatomy'}</strong>{!failed&&<span>{progress}%</span>}</div><p>{status}</p>{failed?<button className="text-button" onClick={()=>{setProgress(0);setFailed(false);setStatus('Preparing anatomy');setRetry(r=>r+1)}}>Retry anatomy</button>:<progress aria-label="Anatomy loading progress" max={100} value={progress}/>}</div>}
   <svg className="organ-lines" aria-hidden="true">{(organParts[props.organ as OrganId]||[]).map(p=><line key={p.id} className="structure-leader" ref={el=>{if(el)structureLines.current.set(p.id,el);else structureLines.current.delete(p.id)}}/>)}{props.signals.map(s=><line key={s.metric} ref={el=>{if(el)lineEls.current.set(s.metric,el);else lineEls.current.delete(s.metric)}}/>)}{props.part&&<line className="part-line" ref={el=>{if(el)partLineEl.current=el}}/>}{props.organ&&<line ref={el=>{if(el)hoverLineEl.current=el}}/>}</svg>
   <div className={'organ-layer'+(failed?' failed':'')} aria-label={'Biomarker labels for '+(organById(props.organ)?.name||'the selected organ')}>
@@ -473,6 +600,6 @@ normal=normalize(abs(tissueDet)*normal-tissueGrad);`)
    {props.organ&&!failed&&<div className="organ-label part hover" ref={hoverLabelEl}><i/><span>—</span></div>}
    {props.organ&&!props.signals.length&&!failed&&<div className="organ-empty" ref={emptyEl}>No report signals for this organ yet</div>}
   </div>
-  <details className="structure-finder" open={finderOpen} onToggle={e=>setFinderOpen(e.currentTarget.open)}><summary>Find a part <span>{structures.length}</span></summary>{finderOpen&&<div><label htmlFor="part-search">Select & tag an exact structure</label><input id="part-search" type="search" placeholder="Search muscles, vessels, nerves…" value={query} onChange={e=>setQuery(e.target.value)}/><p>Neon pink marks your selection; hover shows what a tap will tag. Alt-click to select translucent skin.</p><div className="structure-results">{structures.filter(s=>(s.name+' '+s.system).toLowerCase().includes(query.toLowerCase())).map(s=><button key={s.id} aria-pressed={!!props.part&&selectedId===s.id} onClick={()=>{selectStructure.current(s.id);setFinderOpen(false)}}><span>{s.name}</span><small>{s.system}</small></button>)}</div></div>}</details>
+  <div className="structure-finder" data-open={finderOpen} ref={finderRef}><div className="structure-finder-bar" onClick={()=>{if(!structures.length)return;setFinderOpen(true);finderRef.current?.querySelector('input')?.focus()}}><input id="part-search" type="search" disabled={!structures.length} aria-label="Find a part" aria-expanded={finderOpen} aria-controls="part-search-results" placeholder={structures.length?'Find a part…':'Loading structures…'} value={query} onFocus={()=>setFinderOpen(true)} onClick={()=>setFinderOpen(true)} onChange={e=>{setQuery(e.target.value);setFinderOpen(true)}} onKeyDown={e=>{if(e.key==='Escape'){setFinderOpen(false);e.currentTarget.blur()}}}/><span>{query.trim()?filteredStructures.length:structures.length}</span></div>{finderOpen&&<div id="part-search-results" className="structure-finder-panel"><p>Neon pink marks your selection; hover shows what a tap will tag. Alt-click to select translucent skin.</p><div className="structure-results">{!structures.length?<p>Loading structures…</p>:filteredStructures.length?filteredStructures.map(s=><button key={s.id} aria-pressed={!!props.part&&selectedId===s.id} onClick={()=>{selectStructure.current(s.id);setFinderOpen(false)}}><span>{s.name}</span><small>{s.system}</small></button>):<p>No matching parts.</p>}</div></div>}</div>
  </div>
 }

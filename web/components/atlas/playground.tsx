@@ -28,7 +28,7 @@ export default function Playground({open,values,defaults,simulated,reported,stat
     })}
    </div>
    <div className="lab-morph" aria-hidden="true"><span>Posture</span><i style={{width:morph.posture*100+'%'}}/><span>Bulk</span><i style={{width:morph.bulk*100+'%'}}/><span>Muscle</span><i style={{width:morph.muscle*100+'%'}}/></div>
-   <footer><button className="secondary" onClick={onReset}><RotateCcw size={14}/><span>Restore report values</span></button><p className="fine">Moves the reference body only. Statuses use your report ranges when supplied, otherwise general reference bands. Not a diagnosis or a target.</p></footer>
+   <footer><button className="secondary" onClick={onReset}><RotateCcw size={14}/><span>Reset simulated values</span></button><p className="fine">Interactive 3D preview only — never alters your saved records. Statuses use your report ranges when supplied, otherwise general reference bands. Not a diagnosis or a target.</p></footer>
   </div>}
  </div>
 }

@@ -1,7 +1,8 @@
 import {it} from 'node:test';
 import assert from 'node:assert/strict';
-import {allOrganStates,biomarkerOrgans,bodyMorph,latestByMetric,organs,rangeStatus,simulationDefaults,systemsForMetric,organBiomarkers} from './organ.ts';
-import {demoRecords,metrics} from './health.ts';
+import {allOrganStates,biomarkerOrgans,bodyMorph,filterStructures,latestByMetric,organs,partBiomarkers,rangeStatus,simulationDefaults,sliderBounds,statusLabel,systemsForMetric,organBiomarkers} from './organ.ts';
+import {contextsForPart,organContexts} from './organ-detail.ts';
+import {demoRecords,metrics,normalized} from './health.ts';
 
 it('maps one biomarker to several organs',()=>{assert.deepEqual(biomarkerOrgans.hba1c,['pancreas','heart','kidneys','eyes','brain']);assert.ok(biomarkerOrgans.creatinine.includes('muscles'))});
 it('keeps every catalog organ and mapping valid',()=>{const ids=organs.map(o=>o.id);for(const list of Object.values(biomarkerOrgans))for(const id of list)assert.ok(ids.includes(id as never));for(const id of ids)assert.ok(organBiomarkers[id].length>0||['lungs','stomach','intestines','bladder'].includes(id))});
@@ -32,4 +33,65 @@ it('seeds simulation values from reported metrics only, so unmeasured tests neve
  assert.equal(Object.keys(defaults).length,8);
  const states=allOrganStates(demoRecords().flatMap(r=>r.measurements),{...defaults,bmi:43.5});
  assert.equal(states.heart.status,'watch');assert.equal(states.muscles.status,'watch');assert.equal(states.bones.status,'watch');
+});
+it('matches anatomical structures by everyday terms as well as exact names',()=>{
+ const items=[
+  {id:'1',name:'Cavity of left ventricle',system:'cardiac'},
+  {id:'2',name:'Right main bronchus',system:'respiratory'},
+  {id:'3',name:'Thoracic vertebra T4',system:'skeletal'},
+  {id:'4',name:'Skin of trunk',system:'integumentary'},
+ ];
+ assert.deepEqual(filterStructures(items,'heart').map(x=>x.id),['1']);
+ assert.deepEqual(filterStructures(items,'heart ventricle').map(x=>x.id),['1']);
+ assert.deepEqual(filterStructures(items,'lung').map(x=>x.id),['2']);
+ assert.deepEqual(filterStructures(items,'spine').map(x=>x.id),['3']);
+ assert.deepEqual(filterStructures(items,'skin').map(x=>x.id),['4']);
+ assert.deepEqual(filterStructures(items,'nonexistent'),[]);
+});
+it('supports the 8 new consumer vitals/biomarkers, unit conversions, and expanded organ/part mappings',()=>{
+ const newMetrics=['systolicBp','diastolicBp','restingHr','spo2','ferritin','crp','uricAcid','bilirubin'];
+ for(const m of newMetrics){
+  assert.ok(metrics[m],`missing metric ${m}`);
+  assert.ok(sliderBounds[m],`missing sliderBounds ${m}`);
+  assert.ok((biomarkerOrgans[m]||[]).length>0,`missing biomarkerOrgans ${m}`);
+ }
+ const normUric=normalized({id:'u1',metric:'uricAcid',value:356.88,unit:'µmol/L',date:'2026-09-01',source:'lab',excerpt:''});
+ assert.equal(normUric.unit,'mg/dL');
+ assert.ok(Math.abs(normUric.value-6)<0.01);
+ const normBili=normalized({id:'b1',metric:'bilirubin',value:17.1,unit:'umol/L',date:'2026-09-01',source:'lab',excerpt:''});
+ assert.equal(normBili.unit,'mg/dL');
+ assert.ok(Math.abs(normBili.value-1)<0.01);
+
+ assert.ok(partBiomarkers.heart?.valves?.includes('systolicBp'));
+ assert.ok(partBiomarkers.liver?.biliary?.includes('bilirubin'));
+ assert.ok(partBiomarkers.bones?.legs?.includes('ferritin'));
+ assert.ok(partBiomarkers.lungs?.airways?.includes('spo2'));
+ assert.ok(partBiomarkers.stomach?.stomach?.includes('crp'));
+ assert.ok(partBiomarkers.intestines?.small?.includes('ferritin'));
+ assert.ok(partBiomarkers.bladder?.bladder?.includes('uricAcid'));
+
+ const states=allOrganStates([
+  {id:'m1',metric:'spo2',value:98,unit:'%',date:'2026-09-01',source:'wearable',excerpt:''},
+  {id:'m2',metric:'crp',value:1.2,unit:'mg/L',date:'2026-09-01',source:'lab',excerpt:''},
+  {id:'m3',metric:'uricAcid',value:5.0,unit:'mg/dL',date:'2026-09-01',source:'lab',excerpt:''},
+ ]);
+ assert.equal(states.lungs.status,'good');
+ assert.equal(states.stomach.status,'good');
+ assert.equal(states.intestines.status,'good');
+ assert.equal(states.bladder.status,'good');
+});
+it('uses updated watch label, directional high-is-good ranges, and updated part/context mappings',()=>{
+ assert.equal(statusLabel.watch,'Borderline outside');
+ assert.equal(rangeStatus(95,40,80,'hdl'),'good');
+ assert.equal(rangeStatus(38,40,80,'hdl'),'watch');
+ assert.equal(rangeStatus(100,95,100,'spo2'),'good');
+ assert.equal(rangeStatus(125,90,120,'egfr'),'good');
+ assert.ok(!partBiomarkers.liver?.biliary?.includes('cholesterol'));
+ assert.ok(!partBiomarkers.liver?.biliary?.includes('triglycerides'));
+ assert.deepEqual(partBiomarkers.bones?.thorax,['vitaminD','bmi','crp']);
+ assert.deepEqual(partBiomarkers.bones?.arms,['vitaminD','bmi','crp']);
+ assert.ok((organContexts.brain||[]).length>0);
+ assert.ok(contextsForPart('heart','valves',['ldl']).length>0);
+ assert.ok(contextsForPart('glands','adrenals',['tsh']).length>0);
+ assert.equal(contextsForPart('eyes','vessels',['hba1c']).length,0);
 });

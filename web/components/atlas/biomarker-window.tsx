@@ -20,7 +20,7 @@ export default function BiomarkerWindow({metric,value,status,band,simulated,hist
  if(!m)return null;
  const affected=biomarkerOrgans[metric]||[];
  return <aside className="biomarker-window" role="dialog" aria-label={m.name+' reference'}>
-  <header><div><span className="window-eyebrow">BIOMARKER · GENERAL REFERENCE</span><h3>{m.name}</h3></div><button className="icon-button" aria-label={'Close '+m.name+' reference'} onClick={onClose}><X size={16}/></button></header>
+  <header><div><span className="window-eyebrow">BIOMARKER · GENERAL REFERENCE</span><h3>{m.name}{m.wiki&&m.wiki.toLowerCase()!==m.name.toLowerCase()?` (${m.wiki})`:''}</h3></div><button className="icon-button" aria-label={'Close '+m.name+' reference'} onClick={onClose}><X size={16}/></button></header>
   <div className="window-value" data-status={status}><strong>{value===null?'—':Number(value.toFixed(2))}<small> {m.unit}</small></strong><span>{statusLabel[status]}{simulated?' · simulated':''}</span></div>
   {band&&<p className="window-band">Compared with the {band.origin==='report'?'range supplied in your report':'general reference band'}: {band.low}–{band.high} {m.unit}.</p>}
   <p className="window-about">{m.about}</p>

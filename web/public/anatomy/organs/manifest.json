@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "license": "CC-BY-SA-4.0",
+  "attribution": "Z-Anatomy (https://www.z-anatomy.com/) — CC-BY-SA-4.0",
+  "source": "Z-Anatomy",
+  "generatedAt": "2026-12-12T22:20:12.305Z",
+  "maxBytesPerOrgan": 1572864,
+  "organs": {
+    "heart": {
+      "file": "heart.glb",
+      "bytes": 1277548,
+      "sha256": "7270ef39a6f9ab01550b1a1ce17a3df24c6112eba891898d0eadc1381bf34408"
+    }
+  }
+}

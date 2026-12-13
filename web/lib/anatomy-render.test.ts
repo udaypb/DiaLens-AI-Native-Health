@@ -31,7 +31,8 @@ void it('every structure has an explanation; relationships only reference valid 
   for(const metric of c.metrics)assert.ok(organBiomarkers[organ].includes(metric));
  }
  assert.deepEqual(contextsForPart('heart','coronary',[]),[]);
- assert.deepEqual(contextsForPart('heart','valves',['ldl']),[]);
+ assert.deepEqual(contextsForPart('heart','veins',['ldl']),[]);
+ assert.equal(contextsForPart('heart','valves',['ldl']).length,1);
  assert.equal(contextsForPart('heart','coronary',['ldl']).length,1);
 });
 

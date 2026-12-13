@@ -11,7 +11,7 @@
     "start": "wrangler dev --config dist/server/wrangler.json",
     "lint": "oxlint",
     "format": "oxfmt",
-    "test": "node --experimental-strip-types --test lib/health.test.ts lib/extract.test.ts lib/organ.test.ts lib/anatomy-picker.test.ts lib/anatomy-render.test.ts lib/ai-parse.test.ts",
+    "test": "node --experimental-strip-types --test lib/health.test.ts lib/extract.test.ts lib/organ.test.ts lib/evolution.test.ts lib/vault-v2.test.ts lib/anatomy-picker.test.ts lib/anatomy-render.test.ts lib/ai-parse.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
