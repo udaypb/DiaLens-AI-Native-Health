@@ -1,15 +1,55 @@
 {
   "schemaVersion": 1,
-  "license": "CC-BY-SA-4.0",
-  "attribution": "Z-Anatomy (https://www.z-anatomy.com/) — CC-BY-SA-4.0",
-  "source": "Z-Anatomy",
-  "generatedAt": "2026-12-12T22:20:12.305Z",
+  "license": "CC-BY-4.0 / CC-BY-SA-4.0",
+  "attribution": "NIH HuBMAP Human Reference Atlas (CC-BY-4.0) & Z-Anatomy (CC-BY-SA-4.0)",
+  "source": "HuBMAP HRA & Z-Anatomy",
+  "generatedAt": "2026-12-17T19:43:10.965Z",
   "maxBytesPerOrgan": 1572864,
   "organs": {
+    "bladder": {
+      "file": "bladder.glb",
+      "bytes": 311688,
+      "sha256": "3a349dded2511ce15f7353aa74b7771c10d4a5f1348f8cca927b14a44afec8b8"
+    },
+    "brain": {
+      "file": "brain.glb",
+      "bytes": 1284840,
+      "sha256": "3d7fe9b77a40db860eb56e95002aaec01bf04c9159ba391bb008cadb223f711c"
+    },
+    "eyes": {
+      "file": "eyes.glb",
+      "bytes": 670672,
+      "sha256": "84debcb49a2a6864d0b47643cc53888a8a480c6644f6fc704c62c31dbdb6a15b"
+    },
     "heart": {
       "file": "heart.glb",
       "bytes": 1277548,
       "sha256": "7270ef39a6f9ab01550b1a1ce17a3df24c6112eba891898d0eadc1381bf34408"
+    },
+    "intestines": {
+      "file": "intestines.glb",
+      "bytes": 302568,
+      "sha256": "c6c45886868c64ead2cb0c2d7cd0dacd1aefb1f8686eee45e035363dc2c8f73e"
+    },
+    "kidneys": {
+      "file": "kidneys.glb",
+      "bytes": 432728,
+      "sha256": "87f59b4bdeefbfbe85a554ab684c52e14af543b40d2b6fe880a661216331759b"
+    },
+    "liver": {
+      "file": "liver.glb",
+      "bytes": 396036,
+      "sha256": "8a9c8b46c11b13f5b093d828b505fee3d6628da7371919be29d67ec375730458"
+    },
+    "lungs": {
+      "file": "lungs.glb",
+      "bytes": 548428,
+      "sha256": "715e79cb2637fbd40c018666270f136210789c7db76e12ad34017e2a18ab390e"
+    },
+    "pancreas": {
+      "file": "pancreas.glb",
+      "bytes": 115684,
+      "sha256": "650cb6c966df2e7120454c3fe2442418d92644d75ebdd6bf9b631d6a75800adb"
     }
   }
 }

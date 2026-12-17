@@ -218,14 +218,19 @@ export async function loadOrganGlb(
  throwIfAborted(signal);
 
  const gltf=await parseGlb(buffer);
+ const root=new THREE.Group();
+ const scenes=gltf.scenes?.length?gltf.scenes:[gltf.scene];
+ for(const s of scenes){
+  if(s)root.add(s);
+ }
  if(signal?.aborted){
-  disposeObject3D(gltf.scene);
+  disposeObject3D(root);
   throw new DOMException('Organ asset load aborted','AbortError');
  }
 
  const asset:LoadedOrganAsset={
   organId,
-  scene:gltf.scene,
+  scene:root,
   entry,
  };
  touchLru(organId,asset);

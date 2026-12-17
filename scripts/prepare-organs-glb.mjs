@@ -160,9 +160,9 @@ Options:
 
  const manifest={
   schemaVersion:1,
-  license:'CC-BY-SA-4.0',
-  attribution:'Z-Anatomy (https://www.z-anatomy.com/) — CC-BY-SA-4.0',
-  source:'Z-Anatomy',
+  license:'CC-BY-4.0 / CC-BY-SA-4.0',
+  attribution:'NIH HuBMAP Human Reference Atlas (CC-BY-4.0) & Z-Anatomy (CC-BY-SA-4.0)',
+  source:'HuBMAP HRA & Z-Anatomy',
   generatedAt:new Date().toISOString(),
   maxBytesPerOrgan:MAX_ORGAN_BYTES,
   organs,

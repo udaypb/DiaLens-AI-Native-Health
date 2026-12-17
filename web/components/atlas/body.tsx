@@ -17,7 +17,7 @@ type AtlasPart={name:string;system:string;bounds:[[number,number,number],[number
 type AtlasCatalog={parts:AtlasPart[];files:AtlasFile[]};
 type Morph={bulk:number;posture:number;muscle:number;knee:number};
 type Tone={status:OrganStatus;score?:number;freshness?:number};
-type Props={showTags:boolean;visible:string[];selected:string;part:string;covered:string[];explode:number;rotate:boolean;view:string;sex:'male'|'female';organ:string;tones:Record<string,Tone>;signals:Signal[];morph:Morph;partsHidden:string[];hoverPart:string;records?:HealthRecord[];measurements?:Measurement[];onPinPart:(id:string)=>void;onHoverPart:(id:string)=>void;onSelect:(system:string,name?:string)=>void;onOrgan:(organ:string)=>void;onReveal:(system:string)=>void;onSignal:(metric:string)=>void;onOpenRecord?:(record:HealthRecord)=>void};
+type Props={showTags:boolean;visible:string[];selected:string;part:string;covered:string[];explode:number;rotate:boolean;view:string;sex:'male'|'female';organ:string;tones:Record<string,Tone>;signals:Signal[];morph:Morph;partsHidden:string[];hoverPart:string;records?:HealthRecord[];measurements?:Measurement[];onPinPart:(id:string)=>void;onHoverPart:(id:string)=>void;onSelect:(system:string,name?:string)=>void;onOrgan:(organ:string)=>void;onReveal:(system:string)=>void;onSignal:(metric:string)=>void;onOpenRecord?:(record:HealthRecord)=>void;onSoloPartCounts?:(organ:string,counts:Record<string,number>)=>void};
 type GroupSample={mesh:THREE.Mesh;center:THREE.Vector3;radius:number};
 type GroupAcc={sum:THREE.Vector3;offset:THREE.Vector3;n:number;radius:number;samples:GroupSample[];anchor?:GroupSample};
 export default function Body(props:Props){
@@ -222,10 +222,16 @@ export default function Body(props:Props){
       }
       const sys=organById(focusId)?.system||'cardiac';
       const partDefs=organParts[focusId as OrganId]||[];
+      const glbCounts:Record<string,number>={};
       asset.scene.traverse(obj=>{
        const mesh=obj as THREE.Mesh;
        if(!mesh.isMesh)return;
-       const cleanName=(mesh.name||`${organById(focusId)?.name||focusId} structure`).replace(/\.\d+$/,'').replace(/_/g,' ').trim();
+       const rawClean=(mesh.name||`${organById(focusId)?.name||focusId} structure`)
+        .replace(/\.\d+$/,'')
+        .replace(/^(?:VH_[MF]_|Allen_|SBU_[MF]_|3d-vh-[mf]-)/i,'')
+        .replace(/[_-]+/g,' ')
+        .trim();
+       const cleanName=rawClean?rawClean.charAt(0).toUpperCase()+rawClean.slice(1):`${organById(focusId)?.name||focusId} structure`;
        mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;
        const isArtery=/artery|aorta|coronary|circumflex/i.test(cleanName);
        const isVein=/vein|vena cava|sinus/i.test(cleanName);
@@ -243,10 +249,14 @@ export default function Body(props:Props){
         else if(/valve|cusp|leaflet|papillary|chordae/i.test(cleanName))matched=['valves'];
         else matched=['chambers'];
        }
-       if(matched.length)partOf.set(mesh,matched);
+       if(matched.length){
+        partOf.set(mesh,matched);
+        for(const pid of matched)glbCounts[pid]=(glbCounts[pid]||0)+1;
+       }
       });
       wrapper.add(asset.scene);
       soloCache.set(focusId,wrapper);
+      if(Object.keys(glbCounts).length)live.current.onSoloPartCounts?.(focusId,glbCounts);
       if(live.current.organ===focusId)update();
      }).catch(()=>{});
     }
