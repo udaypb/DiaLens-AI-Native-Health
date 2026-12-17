@@ -1,8 +1,13 @@
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { sites } from '@openai/sites-vite-plugin';
 import tailwindcss from '@tailwindcss/postcss';
+import { nitro } from 'nitro/vite';
 import vinext from 'vinext';
 import { defineConfig } from 'vite';
 import hostingConfig from './.openai/hosting.json';
+
+const require = createRequire(import.meta.url);
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   '00000000-0000-4000-8000-000000000000';
@@ -35,6 +40,24 @@ const localBindingConfig = {
 };
 
 export default defineConfig(async () => {
+  const isNitroBuild = Boolean(process.env.VERCEL || process.env.NITRO_PRESET);
+
+  if (isNitroBuild) {
+    return {
+      css: { postcss: { plugins: [tailwindcss()] } },
+      resolve: {
+        alias: {
+          tailwindcss: require.resolve('tailwindcss/index.css'),
+          'tw-animate-css': path.resolve(
+            import.meta.dirname,
+            'node_modules/tw-animate-css/dist/tw-animate.css',
+          ),
+        },
+      },
+      plugins: [vinext(), nitro()],
+    };
+  }
+
   // Keep Wrangler and Miniflare state project-local. These are non-secret tool
   // settings; application environment belongs in ignored `.env*` files.
   process.env.WRANGLER_WRITE_LOGS ??= 'false';

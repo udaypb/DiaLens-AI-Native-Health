@@ -25,7 +25,7 @@ __pycache__/
 venv/
 
 # Local health data and generated artifacts
-data/
+/data/
 uploads/
 exports/
 tmp/
