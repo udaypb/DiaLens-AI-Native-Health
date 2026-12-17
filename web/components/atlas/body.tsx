@@ -9,14 +9,15 @@ import {pickableMeshes,organCameraDistance,stableStructureAnchor,fullBodyCameraD
 import {organContexts} from '@/lib/organ-detail';
 import {createOrganPhysicalMaterial,updateOrganPulse} from '@/lib/organ-materials';
 import {loadOrganGlb,disposeOrganAssets} from '@/lib/organ-assets';
-import {metrics,systems} from '@/lib/health';
-import {filterStructures,organById,organParts,organs,statusColor,statusLabel,structureSearchText,type OrganId,type OrganStatus,type Signal} from '@/lib/organ';
+import FindAnything from '@/components/atlas/find-anything';
+import {metrics,systems,type HealthRecord,type Measurement} from '@/lib/health';
+import {organById,organParts,organs,statusColor,statusLabel,structureSearchText,type OrganId,type OrganStatus,type Signal} from '@/lib/organ';
 type AtlasFile={system:string;url:string;bytes:number};
 type AtlasPart={name:string;system:string;bounds:[[number,number,number],[number,number,number]];positions:number;normals:number;indices:number;vertexCount:number;indexCount:number};
 type AtlasCatalog={parts:AtlasPart[];files:AtlasFile[]};
 type Morph={bulk:number;posture:number;muscle:number;knee:number};
 type Tone={status:OrganStatus;score?:number;freshness?:number};
-type Props={showTags:boolean;visible:string[];selected:string;part:string;covered:string[];explode:number;rotate:boolean;view:string;sex:'male'|'female';organ:string;tones:Record<string,Tone>;signals:Signal[];morph:Morph;partsHidden:string[];hoverPart:string;onPinPart:(id:string)=>void;onHoverPart:(id:string)=>void;onSelect:(system:string,name?:string)=>void;onOrgan:(organ:string)=>void;onReveal:(system:string)=>void;onSignal:(metric:string)=>void};
+type Props={showTags:boolean;visible:string[];selected:string;part:string;covered:string[];explode:number;rotate:boolean;view:string;sex:'male'|'female';organ:string;tones:Record<string,Tone>;signals:Signal[];morph:Morph;partsHidden:string[];hoverPart:string;records?:HealthRecord[];measurements?:Measurement[];onPinPart:(id:string)=>void;onHoverPart:(id:string)=>void;onSelect:(system:string,name?:string)=>void;onOrgan:(organ:string)=>void;onReveal:(system:string)=>void;onSignal:(metric:string)=>void;onOpenRecord?:(record:HealthRecord)=>void};
 type GroupSample={mesh:THREE.Mesh;center:THREE.Vector3;radius:number};
 type GroupAcc={sum:THREE.Vector3;offset:THREE.Vector3;n:number;radius:number;samples:GroupSample[];anchor?:GroupSample};
 export default function Body(props:Props){
@@ -25,10 +26,8 @@ export default function Body(props:Props){
  const structureEls=useRef(new Map<string,HTMLButtonElement>());
  const labelEls=useRef(new Map<string,HTMLElement>()),lineEls=useRef(new Map<string,SVGLineElement>()),emptyEl=useRef<HTMLDivElement>(null),labelHover=useRef(new Set<string>()),partLabelEl=useRef<HTMLDivElement>(null),partLineEl=useRef<SVGLineElement>(null),hoverLabelEl=useRef<HTMLDivElement>(null),hoverLineEl=useRef<SVGLineElement>(null);
  const [status,setStatus]=useState('Loading anatomy...'),[failed,setFailed]=useState(false),[progress,setProgress]=useState(0),[retry,setRetry]=useState(0);
- const [structures,setStructures]=useState<{id:string;name:string;system:string;searchText:string}[]>([]),[query,setQuery]=useState(''),[selectedId,setSelectedId]=useState(''),[finderOpen,setFinderOpen]=useState(false);
+ const [structures,setStructures]=useState<{id:string;name:string;system:string;searchText:string}[]>([]),[selectedId,setSelectedId]=useState('');
  const selectStructure=useRef<(id:string)=>void>(()=>{});
- const finderRef=useRef<HTMLDivElement>(null);
- useEffect(()=>{if(!finderOpen)return;const onDown=(e:PointerEvent)=>{if(finderRef.current&&!finderRef.current.contains(e.target as Node))setFinderOpen(false)};document.addEventListener('pointerdown',onDown);return()=>document.removeEventListener('pointerdown',onDown)},[finderOpen]);
  useEffect(()=>{api.current?.update()},[props.visible,props.selected,props.part,props.explode,props.covered,props.organ,props.sex,props.tones,props.signals,props.partsHidden,props.hoverPart]);
  useEffect(()=>{api.current?.camera(props.view)},[props.view]);
  useEffect(()=>{api.current?.focus(props.organ)},[props.organ]);
@@ -348,7 +347,7 @@ export default function Body(props:Props){
    controls.minDistance=info?Math.max(.08,info.radius*.85):.35;controls.maxDistance=info?Math.max(distance*4,info.radius*6):Math.max(8,distance*2);camera.near=info?.005:.01;camera.updateProjectionMatrix();
    const toT=target.clone(),toP=new THREE.Vector3(target.x+Math.sin(a)*distance,target.y,target.z+Math.cos(a)*distance);
    if(reduced.matches){fly=null;controls.target.copy(toT);camera.position.copy(toP);controls.update()}
-   else{fly={fromP:camera.position.clone(),fromT:controls.target.clone(),toP,toT,start:performance.now(),dur:600}}
+   else{fly={fromP:camera.position.clone(),fromT:controls.target.clone(),toP,toT,start:performance.now(),dur:420}}
    desiredFocus=live.current.organ;appliedFocus=desiredFocus;hadFocus=!!desiredFocus;
    scheduleDraw();
   };
@@ -393,7 +392,7 @@ export default function Body(props:Props){
    uniforms.uBulk.value+=dBulk*k;uniforms.uPosture.value+=dPosture*k;uniforms.uMuscle.value+=dMuscle*k;uniforms.uKnee.value+=dKnee*k;
    const fem=live.current.sex==='female'?1:0,dFem=fem-uniforms.uFeminine.value;uniforms.uFeminine.value+=dFem*k;
    const morphSettling=!reduced.matches&&(Math.abs(dBulk)+Math.abs(dPosture)+Math.abs(dMuscle)+Math.abs(dKnee)+Math.abs(dFem))>0.0005;
-   if(fly){const t=fly.dur?Math.min(1,(performance.now()-fly.start)/fly.dur):1;const e=1-Math.pow(1-t,3);camera.position.lerpVectors(fly.fromP,fly.toP,e);controls.target.lerpVectors(fly.fromT,fly.toT,e);controls.enabled=false;if(t>=1){fly=null;controls.enabled=true}}
+   if(fly){const t=fly.dur?Math.min(1,(performance.now()-fly.start)/fly.dur):1;const e=1-Math.pow(1-t,3);controls.target.lerpVectors(fly.fromT,fly.toT,e);const offA=fly.fromP.clone().sub(fly.fromT),offB=fly.toP.clone().sub(fly.toT);const lenA=offA.length(),lenB=offB.length();const r=lenA+(lenB-lenA)*e;const dirA=lenA>1e-5?offA.divideScalar(lenA):new THREE.Vector3(0,0,1),dirB=lenB>1e-5?offB.divideScalar(lenB):new THREE.Vector3(0,0,1);const dot=THREE.MathUtils.clamp(dirA.dot(dirB),-1,1);const q=new THREE.Quaternion();if(dot<-0.999){q.setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI*e)}else{q.setFromUnitVectors(dirA,dirB);q.slerp(new THREE.Quaternion(),1-e)}camera.position.copy(controls.target).addScaledVector(dirA.clone().applyQuaternion(q),r);camera.lookAt(controls.target);controls.enabled=false;if(t>=1){fly=null;controls.enabled=true;controls.update()}}
    if(live.current.organ&&soloOverrides.children.length){
     const soloRoot=soloOverrides.children[0];
     updateOrganPulse(soloRoot,live.current.organ as OrganId,time/1000,reduced.matches);
@@ -590,7 +589,6 @@ export default function Body(props:Props){
   }catch(e){if(!disposed){setFailed(true);setStatus(`Anatomy could not load · ${e instanceof Error?e.message:'Unknown loader error'}`)}}})();
   return()=>{disposed=true;abort.abort();soloAbort?.abort();disposeOrganAssets();cancelAnimationFrame(frame);controls.removeEventListener('change',scheduleDraw);observer.disconnect();controls.dispose();picker.dispose();selectStructure.current=()=>{};geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());beacons.clear();environment.dispose();renderer.dispose();renderer.domElement.remove();api.current=null};
  },[retry]);
-  const filteredStructures=filterStructures(structures,query);
   return <div className="body-canvas" data-focused={!!props.organ} data-tags={props.showTags}><div className="anatomy-webgl" ref={host}/>{status&&<div className={'anatomy-loading '+(failed?'failed':'')} role={failed?'alert':'status'}><div><strong>{failed?'Anatomy could not finish loading':'Loading your anatomy'}</strong>{!failed&&<span>{progress}%</span>}</div><p>{status}</p>{failed?<button className="text-button" onClick={()=>{setProgress(0);setFailed(false);setStatus('Preparing anatomy');setRetry(r=>r+1)}}>Retry anatomy</button>:<progress aria-label="Anatomy loading progress" max={100} value={progress}/>}</div>}
   <svg className="organ-lines" aria-hidden="true">{(organParts[props.organ as OrganId]||[]).map(p=><line key={p.id} className="structure-leader" ref={el=>{if(el)structureLines.current.set(p.id,el);else structureLines.current.delete(p.id)}}/>)}{props.signals.map(s=><line key={s.metric} ref={el=>{if(el)lineEls.current.set(s.metric,el);else lineEls.current.delete(s.metric)}}/>)}{props.part&&<line className="part-line" ref={el=>{if(el)partLineEl.current=el}}/>}{props.organ&&<line ref={el=>{if(el)hoverLineEl.current=el}}/>}</svg>
   <div className={'organ-layer'+(failed?' failed':'')} aria-label={'Biomarker labels for '+(organById(props.organ)?.name||'the selected organ')}>
@@ -600,6 +598,6 @@ export default function Body(props:Props){
    {props.organ&&!failed&&<div className="organ-label part hover" ref={hoverLabelEl}><i/><span>—</span></div>}
    {props.organ&&!props.signals.length&&!failed&&<div className="organ-empty" ref={emptyEl}>No report signals for this organ yet</div>}
   </div>
-  <div className="structure-finder" data-open={finderOpen} ref={finderRef}><div className="structure-finder-bar" onClick={()=>{if(!structures.length)return;setFinderOpen(true);finderRef.current?.querySelector('input')?.focus()}}><input id="part-search" type="search" disabled={!structures.length} aria-label="Find a part" aria-expanded={finderOpen} aria-controls="part-search-results" placeholder={structures.length?'Find a part…':'Loading structures…'} value={query} onFocus={()=>setFinderOpen(true)} onClick={()=>setFinderOpen(true)} onChange={e=>{setQuery(e.target.value);setFinderOpen(true)}} onKeyDown={e=>{if(e.key==='Escape'){setFinderOpen(false);e.currentTarget.blur()}}}/><span>{query.trim()?filteredStructures.length:structures.length}</span></div>{finderOpen&&<div id="part-search-results" className="structure-finder-panel"><p>Neon pink marks your selection; hover shows what a tap will tag. Alt-click to select translucent skin.</p><div className="structure-results">{!structures.length?<p>Loading structures…</p>:filteredStructures.length?filteredStructures.map(s=><button key={s.id} aria-pressed={!!props.part&&selectedId===s.id} onClick={()=>{selectStructure.current(s.id);setFinderOpen(false)}}><span>{s.name}</span><small>{s.system}</small></button>):<p>No matching parts.</p>}</div></div>}</div>
+  <FindAnything structures={structures} records={props.records||[]} measurements={props.measurements||[]} selectedPartId={selectedId} partActive={!!props.part} onSelectStructure={id=>selectStructure.current(id)} onSelectOrgan={id=>live.current.onOrgan(id)} onSelectMetric={id=>live.current.onSignal(id)} onSelectSystem={id=>live.current.onSelect(id)} onSelectRecord={r=>live.current.onOpenRecord?.(r)}/>
  </div>
 }

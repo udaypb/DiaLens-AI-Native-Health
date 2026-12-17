@@ -1,6 +1,7 @@
 import type {HealthRecord} from './health.ts';
 import {organs,type OrganId} from './organ.ts';
 import {defaultProfile,type UserProfile} from './profile.ts';
+import {defaultBiomarkerCatalog,sanitizeBiomarkerCatalog,type BiomarkerCatalog} from './biomarker-catalog.ts';
 import {
  applyEventsToOrgans,
  recordToHealthEvent,
@@ -11,6 +12,7 @@ import {
 
 export interface VaultSnapshot{
  profile:UserProfile;
+ catalog?:BiomarkerCatalog;
  events:HealthEvent[];
  organs:Record<OrganId,OrganFile>;
  bodyState:BodyStateFile;
@@ -282,16 +284,20 @@ export async function loadOrMigrateVault(
 
  if(!rawProfile){
   const profile=defaultProfile();
+  const catalog=defaultBiomarkerCatalog();
   const events=dedupeEvents(existingRecords.map(r=>recordToHealthEvent(r,profile,'lab_upload')));
   const {organs:organFiles,bodyState}=applyEventsToOrgans(profile,events);
   await writeEventsByYear(backend,events);
   await writeMaterialized(backend,profile,organFiles,bodyState);
-  return {profile,events,organs:organFiles,bodyState,backend:backend.kind};
+  await safeWriteText(backend,'catalog.json',JSON.stringify(catalog,null,2));
+  return {profile,catalog,events,organs:organFiles,bodyState,backend:backend.kind};
  }
 
  const parsedProfile=safeParseJson<UserProfile>(rawProfile);
  const profileCorrupted=!parsedProfile||typeof parsedProfile!=='object'||typeof parsedProfile.birthYear!=='number';
  const profile=profileCorrupted?defaultProfile():parsedProfile;
+ const rawCatalog=await backend.readText('catalog.json');
+ const catalog=rawCatalog?sanitizeBiomarkerCatalog(safeParseJson<unknown>(rawCatalog)):defaultBiomarkerCatalog();
 
  const eventFiles=await backend.listDir('events');
  const eventChunks=await Promise.all(eventFiles.map(f=>backend.readText(`events/${f}`)));
@@ -318,7 +324,7 @@ export async function loadOrMigrateVault(
  // Self-heal corrupted or missing materialized files from the immutable event log.
  const {organs:rebuiltOrgans,bodyState:rebuiltBody}=applyEventsToOrgans(profile,events);
  await writeMaterialized(backend,profile,rebuiltOrgans,rebuiltBody);
- return {profile,events,organs:rebuiltOrgans,bodyState:rebuiltBody,backend:backend.kind};
+ return {profile,catalog,events,organs:rebuiltOrgans,bodyState:rebuiltBody,backend:backend.kind};
 }
 
 /**
@@ -341,6 +347,7 @@ export async function appendHealthEvent(
  await writeMaterialized(backend,current.profile,organFiles,bodyState);
  return {
   profile:current.profile,
+  catalog:current.catalog,
   events,
   organs:organFiles,
   bodyState,
@@ -367,6 +374,7 @@ export async function removeHealthEventsByRecordId(
  await writeMaterialized(backend,current.profile,organFiles,bodyState);
  return {
   profile:current.profile,
+  catalog:current.catalog,
   events,
   organs:organFiles,
   bodyState,
@@ -397,6 +405,7 @@ export async function upsertHealthEvent(
  await writeMaterialized(backend,current.profile,organFiles,bodyState);
  return {
   profile:current.profile,
+  catalog:current.catalog,
   events,
   organs:organFiles,
   bodyState,
@@ -419,6 +428,7 @@ export async function saveUserProfile(
  await writeMaterialized(backend,updated,organFiles,bodyState);
  return {
   profile:updated,
+  catalog:current.catalog,
   events:current.events,
   organs:organFiles,
   bodyState,
@@ -426,11 +436,23 @@ export async function saveUserProfile(
  };
 }
 
+export async function saveBiomarkerCatalog(
+ current:VaultSnapshot,
+ nextCatalog:BiomarkerCatalog,
+ customBackend?:FileBackend,
+):Promise<VaultSnapshot>{
+ const backend=await getBackend(customBackend);
+ const clean=sanitizeBiomarkerCatalog(nextCatalog);
+ await safeWriteText(backend,'catalog.json',JSON.stringify(clean,null,2));
+ return {...current,catalog:clean};
+}
+
 export function buildVaultExportBundle(snapshot:VaultSnapshot):string{
  return JSON.stringify({
   format:'dialens-character-vault-v2',
   exportedAt:new Date().toISOString(),
   profile:snapshot.profile,
+  catalog:snapshot.catalog??defaultBiomarkerCatalog(),
   bodyState:snapshot.bodyState,
   organs:snapshot.organs,
   events:snapshot.events,

@@ -205,7 +205,7 @@ export default function OrganNoteDialog({
 
  return <Dialog open={open} onOpenChange={v=>{if(!v&&!busy)onClose()}}>
   <DialogContent className="record-dialog">
-   <DialogTitle>{tab==='note'?'Log organ observation':'Character profile'}</DialogTitle>
+   <DialogTitle>{tab==='note'?'Log organ observation':'Age & profile'}</DialogTitle>
    <DialogDescription>
     {tab==='note'
      ?'Updates are stored locally in this organ’s file and timeline. Educational tracking only — not a diagnosis.'

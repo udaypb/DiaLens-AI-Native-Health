@@ -47,6 +47,25 @@ export const biomarkerOrgans:Record<string,OrganId[]>={
 
 export const organBiomarkers:Record<string,string[]>=Object.fromEntries(organs.map(o=>[o.id,Object.entries(biomarkerOrgans).filter(([,list])=>list.includes(o.id)).map(([metric])=>metric)]));
 
+const BUILTIN_BIOMARKER_ORGANS:Record<string,OrganId[]>={...biomarkerOrgans};
+
+export function syncCustomBiomarkerOrgans(custom:Record<string,{organs:OrganId[]}>):void{
+ for(const key of Object.keys(biomarkerOrgans)){
+  if(!BUILTIN_BIOMARKER_ORGANS[key])delete biomarkerOrgans[key];
+ }
+ for(const [id,list] of Object.entries(BUILTIN_BIOMARKER_ORGANS)){
+  biomarkerOrgans[id]=[...list];
+ }
+ for(const [id,c] of Object.entries(custom)){
+  biomarkerOrgans[id]=[...c.organs];
+ }
+ for(const o of organs){
+  organBiomarkers[o.id]=Object.entries(biomarkerOrgans)
+   .filter(([,list])=>list.includes(o.id))
+   .map(([metric])=>metric);
+ }
+}
+
 export function organById(id:string):Organ|undefined{return organs.find(o=>o.id===id)}
 export function systemsForMetric(metric:string):string[]{return [...new Set([metrics[metric]?.system,...(biomarkerOrgans[metric]||[]).map(o=>organById(o)?.system)])].filter((s):s is string=>!!s)}
 

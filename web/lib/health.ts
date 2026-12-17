@@ -41,6 +41,49 @@ export const metrics:Record<string,{name:string;unit:string;system:string;aliase
  uricAcid:{name:'Uric acid',unit:'mg/dL',system:'urinary',aliases:['uric acid','urate','serum uric acid'],about:'A breakdown product of purines filtered mainly by the kidneys.',typical:[3.4,7.0],wiki:'Uric acid',loinc:'3084-1'},
  bilirubin:{name:'Total bilirubin',unit:'mg/dL',system:'digestive',aliases:['total bilirubin','bilirubin','tbil'],about:'A yellow pigment formed when red blood cells break down, processed by the liver and bile.',typical:[0.2,1.2],wiki:'Bilirubin',loinc:'1975-2'},
 };
+export const BUILTIN_METRICS:Record<string,{name:string;unit:string;system:string;aliases:string[];about:string;typical:[number,number];wiki:string;loinc?:string}> = {
+ ...metrics,
+};
+
+let disabledMetricIds=new Set<string>();
+
+export function syncBiomarkerCatalog(catalog?:{
+ overrides?:Record<string,{enabled?:boolean;aliases?:string[];typical?:[number,number]}>;
+ custom?:Record<string,{id:string;name:string;unit:string;system:string;aliases:string[];typical?:[number,number];about:string}>;
+}):void{
+ for(const key of Object.keys(metrics)){
+  if(!BUILTIN_METRICS[key])delete metrics[key];
+ }
+ for(const [id,def] of Object.entries(BUILTIN_METRICS)){
+  metrics[id]={...def,aliases:[...def.aliases],typical:[def.typical[0],def.typical[1]]};
+ }
+ disabledMetricIds=new Set<string>();
+ if(!catalog)return;
+ for(const [id,ov] of Object.entries(catalog.overrides||{})){
+  if(ov.enabled===false)disabledMetricIds.add(id);
+  const target=metrics[id];
+  if(!target)continue;
+  if(ov.aliases?.length)target.aliases=[...ov.aliases];
+  if(ov.typical)target.typical=[ov.typical[0],ov.typical[1]];
+ }
+ for(const [id,c] of Object.entries(catalog.custom||{})){
+  if(catalog.overrides?.[id]?.enabled===false)disabledMetricIds.add(id);
+  metrics[id]={
+   name:c.name,
+   unit:c.unit,
+   system:c.system,
+   aliases:c.aliases.length?c.aliases:[c.name.toLowerCase()],
+   about:c.about,
+   typical:c.typical??[0,0],
+   wiki:c.name,
+  };
+ }
+}
+
+export function isMetricExtractionEnabled(id:string):boolean{
+ return !disabledMetricIds.has(id);
+}
+
 export function inferOrgans(text:string) { const s=new Set<string>(); const rules:Record<string,RegExp>={cardiac:/\b(heart|cardiac|cholesterol|troponin|ecg|echocardiogram)\b/i,respiratory:/\b(lung|lungs|chest|pulmonary|respiratory|spirometry)\b/i,digestive:/\b(liver|hepatic|pancreas|abdomen|abdominal|stomach|bowel)\b/i,urinary:/\b(kidney|renal|urinary|creatinine|egfr)\b/i,nervous:/\b(brain|headache|neurolog|spine|spinal)\b/i,endocrine:/\b(thyroid|tsh|hormone)\b/i,skeletal:/\b(bone|fracture|knee|shoulder|joint|hip|back pain)\b/i}; for(const [id,re] of Object.entries(rules))if(re.test(text))s.add(id);return [...s]; }
 export function validDate(s:string) { return /^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s; }
 export function parseText(text:string,source:string,date:string):Measurement[]{
@@ -48,7 +91,7 @@ export function parseText(text:string,source:string,date:string):Measurement[]{
  let observedDate=date;
  for(const rawLine of text.split(/[\r\n]+/)) {
   const line=rawLine.replace(/"/g,'').replace(/[,;\t]+/g,' ');const detected=line.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];if(detected&&validDate(detected))observedDate=detected;
-  const candidates=Object.entries(metrics).flatMap(([metric,m])=>m.aliases.map(alias=>({metric,m,alias}))).sort((a,b)=>b.alias.length-a.alias.length);
+  const candidates=Object.entries(metrics).filter(([metric])=>!disabledMetricIds.has(metric)).flatMap(([metric,m])=>m.aliases.map(alias=>({metric,m,alias}))).sort((a,b)=>b.alias.length-a.alias.length);
   for(const {metric,m,alias} of candidates){
    const re=new RegExp('(?:^|[^a-z])'+alias.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b\\s*[:=,;]?\\s*(?:\\([^)]*\\)\\s*)?([<>≤≥]?)\\s*(-?\\d+(?:\\.\\d+)?)\\s*([a-zA-Zµμ%][a-zA-Z0-9µμ%/².^-]*(?:\\/1\\.73m[²2])?)?','i');
    const hit=line.match(re); if(!hit)continue;

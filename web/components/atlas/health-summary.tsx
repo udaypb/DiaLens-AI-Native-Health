@@ -1,7 +1,7 @@
 'use client';
 import {useMemo} from 'react';
 import {BarChart,Bar,Cell,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts';
-import {Maximize2,Activity,HeartPulse,Sparkles,Upload,ChartNoAxesCombined,FlaskConical,Users} from 'lucide-react';
+import {Maximize2,Activity,HeartPulse,Sparkles,Upload,ChartNoAxesCombined,FlaskConical,Users,ListChecks} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {metrics,normalized,type Measurement} from '@/lib/health';
 import {organs,statusColor,statusLabel,type OrganId,type OrganState} from '@/lib/organ';
@@ -19,6 +19,8 @@ interface HealthSummaryProps{
  onOpenInsights:()=>void;
  onOpenTrends:()=>void;
  onOpenCompare:()=>void;
+ onOpenBiomarkers?:()=>void;
+ onOpenManager?:()=>void;
  onOpenLab:()=>void;
 }
 
@@ -35,6 +37,8 @@ export function HealthSummary({
  onOpenInsights,
  onOpenTrends,
  onOpenCompare,
+ onOpenBiomarkers,
+ onOpenManager,
  onOpenLab,
 }:HealthSummaryProps){
  const trackedOrgans=useMemo(
@@ -149,7 +153,7 @@ export function HealthSummary({
   <div className="summary-metrics-box">
    <div className="summary-box-head">
     <strong><Sparkles size={13}/> Latest key biomarkers</strong>
-    <span>{topMetrics.length} shown</span>
+    {onOpenBiomarkers?<button type="button" className="text-button" onClick={onOpenBiomarkers}>View all biomarkers →</button>:<span>{topMetrics.length} shown</span>}
    </div>
    <div className="summary-metric-grid">
     {topMetrics.map(m=>{
@@ -185,6 +189,7 @@ export function HealthSummary({
    <button type="button" className="secondary" onClick={onOpenTrends}><Activity size={13}/> Trends</button>
    <button type="button" className="secondary" onClick={onOpenCompare}><Users size={13}/> Compare</button>
    <button type="button" className="secondary" onClick={onOpenLab}><FlaskConical size={13}/> Body lab</button>
+   {onOpenManager&&<button type="button" className="secondary" onClick={onOpenManager}><ListChecks size={13}/> Biomarker manager</button>}
   </div>
 
   <div className="summary-organs-box">
