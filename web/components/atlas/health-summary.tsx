@@ -1,16 +1,18 @@
 'use client';
 import {useMemo} from 'react';
 import {BarChart,Bar,Cell,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts';
-import {Maximize2,Activity,HeartPulse,Sparkles,Upload,ChartNoAxesCombined,FlaskConical,Users,ListChecks} from 'lucide-react';
+import {Maximize2,Activity,HeartPulse,Sparkles,Upload,ChartNoAxesCombined,FlaskConical,Users,ListChecks,User} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {metrics,normalized,type Measurement} from '@/lib/health';
 import {organs,statusColor,statusLabel,type OrganId,type OrganState} from '@/lib/organ';
+import {ageAtDate,computeBmiForAge,defaultProfile,type UserProfile} from '@/lib/profile';
 
 interface HealthSummaryProps{
  organStates:Record<OrganId,OrganState>;
  measurements:Measurement[];
  freshness:Record<OrganId,number>|undefined;
  userAge?:number;
+ profile?:UserProfile;
  mobileScrubber?:ReactNode;
  onFocusOrgan:(id:OrganId)=>void;
  onSelectMetric:(metric:string)=>void;
@@ -21,6 +23,7 @@ interface HealthSummaryProps{
  onOpenCompare:()=>void;
  onOpenBiomarkers?:()=>void;
  onOpenManager?:()=>void;
+ onEditProfile?:()=>void;
  onOpenLab:()=>void;
 }
 
@@ -29,6 +32,7 @@ export function HealthSummary({
  measurements,
  freshness,
  userAge,
+ profile,
  mobileScrubber,
  onFocusOrgan,
  onSelectMetric,
@@ -39,6 +43,7 @@ export function HealthSummary({
  onOpenCompare,
  onOpenBiomarkers,
  onOpenManager,
+ onEditProfile,
  onOpenLab,
 }:HealthSummaryProps){
  const trackedOrgans=useMemo(
@@ -86,6 +91,18 @@ export function HealthSummary({
    .slice(0,6);
  },[measurements]);
 
+ const latestBmiRecord=useMemo(()=>{
+  const list=measurements.filter(m=>m.metric==='bmi').map(normalized).sort((a,b)=>a.date.localeCompare(b.date));
+  return list.at(-1)?.value;
+ },[measurements]);
+
+ const effectiveProfile=profile??defaultProfile();
+ const effectiveAge=userAge??ageAtDate(effectiveProfile,new Date().toISOString().slice(0,10));
+ const bmiSummary=useMemo(
+  ()=>computeBmiForAge(effectiveProfile,effectiveAge,latestBmiRecord),
+  [effectiveProfile,effectiveAge,latestBmiRecord],
+ );
+
  return <section className="health-summary-card" aria-label="Health summary dashboard">
   <div className="summary-top">
    <div className="summary-hero">
@@ -121,6 +138,36 @@ export function HealthSummary({
      <Maximize2 size={14}/>
      <span>Full 3D</span>
     </button>
+   </div>
+  </div>
+
+  <div className="summary-profile-strip" aria-label="General health and BMI for age">
+   <div className="summary-profile-stats">
+    <div className="summary-profile-item">
+     <span>Age &amp; sex</span>
+     <strong>Age {effectiveAge} · {effectiveProfile.referenceSex==='female'?'Female':'Male'} ref</strong>
+    </div>
+    <div className="summary-profile-item">
+     <span>Height &amp; weight</span>
+     <strong>
+      {effectiveProfile.heightCm?`${effectiveProfile.heightCm} cm`:'— cm'} · {effectiveProfile.weightKg?`${effectiveProfile.weightKg} kg`:'— kg'}
+     </strong>
+    </div>
+    <div className="summary-profile-item" data-status={bmiSummary.status}>
+     <span>BMI for age</span>
+     <strong>
+      {bmiSummary.bmi!==null?`${bmiSummary.bmi} kg/m²`:'Not set'}
+      <em> · {bmiSummary.category}</em>
+     </strong>
+    </div>
+   </div>
+   <div className="summary-profile-meta">
+    <small>{bmiSummary.ageNote}</small>
+    {onEditProfile&&(
+     <button type="button" className="text-button" onClick={onEditProfile}>
+      <User size={13}/> {effectiveProfile.heightCm&&effectiveProfile.weightKg?'Edit profile':'Add height & weight'}
+     </button>
+    )}
    </div>
   </div>
 

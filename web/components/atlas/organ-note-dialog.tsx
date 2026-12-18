@@ -122,6 +122,7 @@ export default function OrganNoteDialog({
  const [birthYear,setBirthYear]=useState(String(profile.birthYear));
  const [referenceSex,setReferenceSex]=useState<ReferenceSex>(profile.referenceSex);
  const [heightCm,setHeightCm]=useState(profile.heightCm?String(profile.heightCm):'');
+ const [weightKg,setWeightKg]=useState(profile.weightKg?String(profile.weightKg):'');
  const [noteError,setNoteError]=useState('');
  const [profileError,setProfileError]=useState('');
  const [busy,setBusy]=useState(false);
@@ -138,9 +139,10 @@ export default function OrganNoteDialog({
   setBirthYear(String(profile.birthYear));
   setReferenceSex(profile.referenceSex);
   setHeightCm(profile.heightCm?String(profile.heightCm):'');
+  setWeightKg(profile.weightKg?String(profile.weightKg):'');
   setNoteError('');
   setProfileError('');
- },[open,initialTab,initialOrgan,initialPart,profile.birthYear,profile.referenceSex,profile.heightCm]);
+ },[open,initialTab,initialOrgan,initialPart,profile.birthYear,profile.referenceSex,profile.heightCm,profile.weightKg]);
 
  async function submitNote(e:{preventDefault:()=>void}){
   e.preventDefault();
@@ -189,14 +191,24 @@ export default function OrganNoteDialog({
    setProfileError('Enter a height between 60 and 250 cm, or leave it blank.');
    return;
   }
+  const trimmedWeight=weightKg.trim();
+  const w=Number(trimmedWeight);
+  if(trimmedWeight&&(!Number.isFinite(w)||w<20||w>350)){
+   setProfileError('Enter a weight between 20 and 350 kg, or leave it blank.');
+   return;
+  }
   setBusy(true);
   try{
-   await onSaveProfile({
+   const nextProfile:UserProfile={
     ...profile,
     birthYear:Math.round(yr),
     referenceSex,
-    ...(trimmedHeight?{heightCm:Math.round(h)}:{}),
-   });
+   };
+   if(trimmedHeight)nextProfile.heightCm=Math.round(h);
+   else delete nextProfile.heightCm;
+   if(trimmedWeight)nextProfile.weightKg=Math.round(w*10)/10;
+   else delete nextProfile.weightKg;
+   await onSaveProfile(nextProfile);
    onClose();
   }finally{
    setBusy(false);
@@ -295,6 +307,9 @@ export default function OrganNoteDialog({
     </label>
     <label>Height in cm (optional)
      <input type="number" min={60} max={250} placeholder="e.g. 172" value={heightCm} onChange={e=>{setHeightCm(e.target.value);if(profileError)setProfileError('');}}/>
+    </label>
+    <label>Weight in kg (optional)
+     <input type="number" min={20} max={350} step="0.1" placeholder="e.g. 70" value={weightKg} onChange={e=>{setWeightKg(e.target.value);if(profileError)setProfileError('');}}/>
     </label>
     {profileError&&<p className="error-message" role="alert" style={{margin:0}}>{profileError}</p>}
     <div className="sheet-toolbar">

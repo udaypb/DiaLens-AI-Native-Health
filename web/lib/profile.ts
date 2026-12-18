@@ -9,6 +9,7 @@ export interface UserProfile{
  birthMonth?:number;
  referenceSex:ReferenceSex;
  heightCm?:number;
+ weightKg?:number;
  createdAt:string;
  updatedAt:string;
 }
@@ -84,4 +85,59 @@ export function ageReferenceBand(metric:string,age?:number,sex?:ReferenceSex):Re
   return {low:0.5,high:6.5,origin:'age_reference'};
  }
  return {low:genLow,high:genHigh,origin:'general'};
+}
+
+export interface BmiForAgeSummary{
+ bmi:number|null;
+ source:'profile'|'record'|'none';
+ category:string;
+ status:'good'|'watch'|'attention'|'unknown';
+ ageBand:[number,number];
+ ageNote:string;
+}
+
+/** Computes BMI and age-aware general reference context from profile height/weight (or a fallback BMI measurement). */
+export function computeBmiForAge(
+ profile:Pick<UserProfile,'birthYear'|'birthMonth'|'referenceSex'|'heightCm'|'weightKg'>,
+ age?:number,
+ fallbackBmi?:number,
+):BmiForAgeSummary{
+ const effectiveAge=age??ageAtDate(profile,new Date().toISOString().slice(0,10));
+ let bmi:number|null=null;
+ let source:'profile'|'record'|'none'='none';
+ if(profile.heightCm&&profile.weightKg&&profile.heightCm>0&&profile.weightKg>0){
+  const hm=profile.heightCm/100;
+  bmi=Math.round((profile.weightKg/(hm*hm))*10)/10;
+  source='profile';
+ }else if(fallbackBmi!==undefined&&Number.isFinite(fallbackBmi)&&fallbackBmi>0){
+  bmi=Math.round(fallbackBmi*10)/10;
+  source='record';
+ }
+
+ const ageBand:[number,number]=effectiveAge>=65?[22,27]:[18.5,24.9];
+ const ageNote=effectiveAge<20
+  ?'Under 20: BMI uses age- and sex-specific growth percentiles rather than fixed adult cutoffs.'
+  :effectiveAge>=65
+   ?'Age 65+: general reference context often centers around 22–27 kg/m² alongside muscle preservation.'
+   :'Adult 20–64 general reference range: 18.5–24.9 kg/m².';
+
+ if(bmi===null){
+  return{bmi:null,source:'none',category:'Add height & weight',status:'unknown',ageBand,ageNote};
+ }
+
+ if(effectiveAge<20){
+  return{bmi,source,category:'Percentile-based for age',status:'unknown',ageBand,ageNote};
+ }
+
+ const [lo,hi]=ageBand;
+ if(bmi<lo){
+  return{bmi,source,category:'Below reference',status:'watch',ageBand,ageNote};
+ }
+ if(bmi<=hi){
+  return{bmi,source,category:'Within reference',status:'good',ageBand,ageNote};
+ }
+ if(bmi<30){
+  return{bmi,source,category:'Above reference',status:'watch',ageBand,ageNote};
+ }
+ return{bmi,source,category:'Elevated',status:'attention',ageBand,ageNote};
 }
